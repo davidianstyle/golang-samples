@@ -1,5 +1,7 @@
 module github.com/GoogleCloudPlatform/golang-samples/run/logging-manual
 
-go 1.12
+go 1.25.0
 
-require cloud.google.com/go v0.97.0
+require cloud.google.com/go/compute/metadata v0.9.1
+
+require golang.org/x/sys v0.46.0 // indirect

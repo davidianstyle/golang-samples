@@ -16,6 +16,9 @@ package spanner
 
 // [START spanner_opencensus_capture_gfe_metric]
 
+// We are in the process of adding support in the Cloud Spanner Go Client Library
+// to capture the gfe_latency metric.
+
 import (
 	"context"
 	"fmt"
@@ -24,8 +27,8 @@ import (
 	"strings"
 
 	spanner "cloud.google.com/go/spanner/apiv1"
+	sppb "cloud.google.com/go/spanner/apiv1/spannerpb"
 	gax "github.com/googleapis/gax-go/v2"
-	sppb "google.golang.org/genproto/googleapis/spanner/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 

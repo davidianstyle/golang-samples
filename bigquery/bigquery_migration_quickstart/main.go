@@ -26,10 +26,8 @@ import (
 	"log"
 	"time"
 
-	migration "cloud.google.com/go/bigquery/migration/apiv2alpha"
-	translationtaskpb "google.golang.org/genproto/googleapis/cloud/bigquery/migration/tasks/translation/v2alpha"
-	migrationpb "google.golang.org/genproto/googleapis/cloud/bigquery/migration/v2alpha"
-	"google.golang.org/protobuf/types/known/anypb"
+	migration "cloud.google.com/go/bigquery/migration/apiv2"
+	"cloud.google.com/go/bigquery/migration/apiv2/migrationpb"
 )
 
 func main() {
@@ -58,7 +56,7 @@ func main() {
 
 	workflow, err := executeTranslationWorkflow(ctx, migClient, *projectID, *location, *outputPath)
 	if err != nil {
-		log.Fatalf("workflow execution failed: %v", err)
+		log.Fatalf("workflow execution failed: %v\n", err)
 	}
 
 	reportWorkflowStatus(workflow)
@@ -67,34 +65,34 @@ func main() {
 // executeTranslationWorkflow constructs a migration workflow that performs batch SQL translation.
 func executeTranslationWorkflow(ctx context.Context, client *migration.Client, projectID, location, outPath string) (*migrationpb.MigrationWorkflow, error) {
 
-	// Tasks are extensible; the translation task is defined by the BigQuery Migration API, and so we construct the appropriate
-	// details for the task.
-	detailsTranslation := &translationtaskpb.TranslationTaskDetails{
-		// The path to objects in cloud storage containing queries to be translated.  This is a prefix to some input text files.
-		InputPath: "gs://cloud-samples-data/bigquery/migration/translation/input/",
-		// The path to objects in cloud storage containing DDL create statements.  This is a prefix to some input DDL text files.
-		SchemaPath: "gs://cloud-samples-data/bigquery/migration/translation/schema/",
-		// This is the cloud storage path where results will be written.  In this case it will contain translated queries,
-		// and possibly error files.
-		OutputPath: outPath,
-	}
-
-	// We then convert the task details for translation into the suitable protobuf `Any` representation needed
-	// to define the workflow.
-	detailsAny, err := anypb.New(detailsTranslation)
-	if err != nil {
-		return nil, err
-	}
-
-	// Finally, construct the workflow creation request.
+	// Construct the workflow creation request.  In this workflow, we have only a single translation task present.
 	req := &migrationpb.CreateMigrationWorkflowRequest{
 		Parent: fmt.Sprintf("projects/%s/locations/%s", projectID, location),
 		MigrationWorkflow: &migrationpb.MigrationWorkflow{
 			DisplayName: "example SQL conversion",
 			Tasks: map[string]*migrationpb.MigrationTask{
 				"example_conversion": {
-					Type:    "Translation_Teradata",
-					Details: detailsAny,
+					Type: "Translation_Teradata2BQ",
+					TaskDetails: &migrationpb.MigrationTask_TranslationConfigDetails{
+						TranslationConfigDetails: &migrationpb.TranslationConfigDetails{
+							SourceLocation: &migrationpb.TranslationConfigDetails_GcsSourcePath{
+								GcsSourcePath: "gs://cloud-samples-data/bigquery/migration/translation/input/",
+							},
+							TargetLocation: &migrationpb.TranslationConfigDetails_GcsTargetPath{
+								GcsTargetPath: outPath,
+							},
+							SourceDialect: &migrationpb.Dialect{
+								DialectValue: &migrationpb.Dialect_TeradataDialect{
+									TeradataDialect: &migrationpb.TeradataDialect{
+										Mode: migrationpb.TeradataDialect_SQL,
+									},
+								},
+							},
+							TargetDialect: &migrationpb.Dialect{
+								DialectValue: &migrationpb.Dialect_BigqueryDialect{},
+							},
+						},
+					},
 				},
 			},
 		},
@@ -103,8 +101,9 @@ func executeTranslationWorkflow(ctx context.Context, client *migration.Client, p
 	// Create the workflow using the request.
 	workflow, err := client.CreateMigrationWorkflow(ctx, req)
 	if err != nil {
-		return nil, fmt.Errorf("CreateMigrationWorkflow: %v", err)
+		return nil, fmt.Errorf("CreateMigrationWorkflow: %w", err)
 	}
+	fmt.Printf("workflow created: %s", workflow.GetName())
 
 	// This is an asyncronous process, so we now poll the workflow
 	// until completion or a suitable timeout has elapsed.
@@ -119,7 +118,7 @@ func executeTranslationWorkflow(ctx context.Context, client *migration.Client, p
 				Name: workflow.GetName(),
 			})
 			if err != nil {
-				return nil, fmt.Errorf("polling ended in error: %v", err)
+				return nil, fmt.Errorf("polling ended in error: %w", err)
 			}
 			if polledWorkflow.GetState() == migrationpb.MigrationWorkflow_COMPLETED {
 				// polledWorkflow contains the most recent metadata about the workflow, so we return that.

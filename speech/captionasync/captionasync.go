@@ -20,13 +20,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"log"
 	"os"
 	"strings"
 
 	speech "cloud.google.com/go/speech/apiv1"
-	speechpb "google.golang.org/genproto/googleapis/cloud/speech/v1"
+	"cloud.google.com/go/speech/apiv1/speechpb"
 )
 
 const usage = `Usage: captionasync <audiofile>
@@ -34,8 +33,7 @@ const usage = `Usage: captionasync <audiofile>
 Audio file must be a 16-bit signed little-endian encoded
 with a sample rate of 16000.
 
-The path to the audio file may be a GCS URI (gs://...).
-`
+The path to the audio file may be a GCS URI (gs://...).`
 
 func main() {
 	if len(os.Args) < 2 {
@@ -68,7 +66,7 @@ func main() {
 
 func send(w io.Writer, client *speech.Client, filename string) error {
 	ctx := context.Background()
-	data, err := ioutil.ReadFile(filename)
+	data, err := os.ReadFile(filename)
 	if err != nil {
 		return err
 	}

@@ -22,7 +22,7 @@ import (
 	"io"
 
 	database "cloud.google.com/go/spanner/admin/database/apiv1"
-	adminpb "google.golang.org/genproto/googleapis/spanner/admin/database/v1"
+	adminpb "cloud.google.com/go/spanner/admin/database/apiv1/databasepb"
 )
 
 // Creates a Cloud Spanner table comprised of columns for each supported data type
@@ -52,7 +52,7 @@ func createTableWithDatatypes(ctx context.Context, w io.Writer, db string) error
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("UpdateDatabaseDdl: %v", err)
+		return fmt.Errorf("UpdateDatabaseDdl: %w", err)
 	}
 	if err := op.Wait(ctx); err != nil {
 		return err

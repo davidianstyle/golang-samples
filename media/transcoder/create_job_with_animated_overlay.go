@@ -23,7 +23,7 @@ import (
 	"github.com/golang/protobuf/ptypes/duration"
 
 	transcoder "cloud.google.com/go/video/transcoder/apiv1"
-	transcoderpb "google.golang.org/genproto/googleapis/cloud/video/transcoder/v1"
+	"cloud.google.com/go/video/transcoder/apiv1/transcoderpb"
 )
 
 // createJobWithAnimatedOverlay creates a job based on a given configuration that
@@ -34,12 +34,12 @@ func createJobWithAnimatedOverlay(w io.Writer, projectID string, location string
 	// projectID := "my-project-id"
 	// location := "us-central1"
 	// inputURI := "gs://my-bucket/my-video-file"
-	// overlayImageURI := "gs://my-bucket/my-overlay-image-file" - Must be a JPEG
+	// overlayImageURI := "gs://my-bucket/my-overlay-image-file"
 	// outputURI := "gs://my-bucket/my-output-folder/"
 	ctx := context.Background()
 	client, err := transcoder.NewClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewClient: %v", err)
+		return fmt.Errorf("NewClient: %w", err)
 	}
 	defer client.Close()
 
@@ -51,7 +51,7 @@ func createJobWithAnimatedOverlay(w io.Writer, projectID string, location string
 			JobConfig: &transcoderpb.Job_Config{
 				Config: &transcoderpb.JobConfig{
 					ElementaryStreams: []*transcoderpb.ElementaryStream{
-						&transcoderpb.ElementaryStream{
+						{
 							Key: "video_stream0",
 							ElementaryStream: &transcoderpb.ElementaryStream_VideoStream{
 								VideoStream: &transcoderpb.VideoStream{
@@ -66,7 +66,7 @@ func createJobWithAnimatedOverlay(w io.Writer, projectID string, location string
 								},
 							},
 						},
-						&transcoderpb.ElementaryStream{
+						{
 							Key: "audio_stream0",
 							ElementaryStream: &transcoderpb.ElementaryStream_AudioStream{
 								AudioStream: &transcoderpb.AudioStream{
@@ -77,14 +77,14 @@ func createJobWithAnimatedOverlay(w io.Writer, projectID string, location string
 						},
 					},
 					MuxStreams: []*transcoderpb.MuxStream{
-						&transcoderpb.MuxStream{
+						{
 							Key:               "sd",
 							Container:         "mp4",
 							ElementaryStreams: []string{"video_stream0", "audio_stream0"},
 						},
 					},
 					Overlays: []*transcoderpb.Overlay{
-						&transcoderpb.Overlay{
+						{
 							Image: &transcoderpb.Overlay_Image{
 								Uri: overlayImageURI,
 								Resolution: &transcoderpb.Overlay_NormalizedCoordinate{
@@ -94,7 +94,7 @@ func createJobWithAnimatedOverlay(w io.Writer, projectID string, location string
 								Alpha: 1,
 							},
 							Animations: []*transcoderpb.Overlay_Animation{
-								&transcoderpb.Overlay_Animation{
+								{
 									AnimationType: &transcoderpb.Overlay_Animation_AnimationFade{
 										AnimationFade: &transcoderpb.Overlay_AnimationFade{
 											FadeType: transcoderpb.Overlay_FADE_IN,
@@ -112,7 +112,7 @@ func createJobWithAnimatedOverlay(w io.Writer, projectID string, location string
 									},
 								},
 
-								&transcoderpb.Overlay_Animation{
+								{
 									AnimationType: &transcoderpb.Overlay_Animation_AnimationFade{
 										AnimationFade: &transcoderpb.Overlay_AnimationFade{
 											FadeType: transcoderpb.Overlay_FADE_OUT,
@@ -140,7 +140,7 @@ func createJobWithAnimatedOverlay(w io.Writer, projectID string, location string
 	// You can query for the job state; see getJob() in get_job.go.
 	response, err := client.CreateJob(ctx, req)
 	if err != nil {
-		return fmt.Errorf("createJobWithAnimatedOverlay: %v", err)
+		return fmt.Errorf("createJobWithAnimatedOverlay: %w", err)
 	}
 
 	fmt.Fprintf(w, "Job: %v", response.GetName())

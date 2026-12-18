@@ -25,7 +25,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -68,40 +68,53 @@ type Message struct {
 func KGSearch(w http.ResponseWriter, r *http.Request) {
 	setup(r.Context())
 
-	bodyBytes, err := ioutil.ReadAll(r.Body)
+	bodyBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		log.Fatalf("Couldn't read request body: %v", err)
+		log.Printf("failed to read body: %v", err)
+		http.Error(w, "could not read request body", http.StatusBadRequest)
+		return
 	}
-	r.Body = ioutil.NopCloser(bytes.NewBuffer(bodyBytes))
+	r.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
 
 	if r.Method != "POST" {
-		http.Error(w, "Only POST requests are accepted", 405)
+		http.Error(w, "only POST requests are accepted", http.StatusMethodNotAllowed)
+		return
 	}
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Couldn't parse form", 400)
-		log.Fatalf("ParseForm: %v", err)
+		log.Printf("Error: Failed to Parse Form: %v", err)
+		http.Error(w, "couldn't parse form", http.StatusBadRequest)
+		return
 	}
 
 	// Reset r.Body as ParseForm depletes it by reading the io.ReadCloser.
-	r.Body = ioutil.NopCloser(bytes.NewBuffer(bodyBytes))
+	r.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
 	result, err := verifyWebHook(r, slackSecret)
-	if err != nil {
-		log.Fatalf("verifyWebhook: %v", err)
-	}
-	if !result {
-		log.Fatalf("signatures did not match.")
+	if err != nil || !result {
+		log.Printf("verifyWebhook failed: %v", err)
+		http.Error(w, "failed to verify request signature", http.StatusBadRequest)
+		return
 	}
 
 	if len(r.Form["text"]) == 0 {
-		log.Fatalf("empty text in form")
+		log.Printf("no search text found: %v", r.Form)
+		http.Error(w, "search text was empty", http.StatusBadRequest)
+		return
 	}
 	kgSearchResponse, err := makeSearchRequest(r.Form["text"][0])
 	if err != nil {
-		log.Fatalf("makeSearchRequest: %v", err)
+		log.Printf("makeSearchRequest failed: %v", err)
+		http.Error(w, "makeSearchRequest failed", http.StatusInternalServerError)
+		return
+	}
+	respBytes, err := json.Marshal(kgSearchResponse)
+	if err != nil {
+		log.Printf("json.Marshal failed: %v", err)
+		http.Error(w, "failed to marshal results", http.StatusInternalServerError)
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err = json.NewEncoder(w).Encode(kgSearchResponse); err != nil {
-		log.Fatalf("json.Marshal: %v", err)
+	if _, err := w.Write(respBytes); err != nil {
+		log.Printf("failed to write response: %v", err)
 	}
 }
 
@@ -111,7 +124,7 @@ func KGSearch(w http.ResponseWriter, r *http.Request) {
 func makeSearchRequest(query string) (*Message, error) {
 	res, err := entitiesService.Search().Query(query).Limit(1).Do()
 	if err != nil {
-		return nil, fmt.Errorf("Do: %v", err)
+		return nil, fmt.Errorf("do: %w", err)
 	}
 	return formatSlackMessage(query, res)
 }
@@ -128,25 +141,24 @@ func verifyWebHook(r *http.Request, slackSigningSecret string) (bool, error) {
 
 	t, err := strconv.ParseInt(timeStamp, 10, 64)
 	if err != nil {
-		return false, fmt.Errorf("strconv.ParseInt(%s): %v", timeStamp, err)
+		return false, fmt.Errorf("strconv.ParseInt(%s): %w", timeStamp, err)
 	}
 
 	if ageOk, age := checkTimestamp(t); !ageOk {
 		return false, &oldTimeStampError{fmt.Sprintf("checkTimestamp(%v): %v %v", t, ageOk, age)}
-		// return false, fmt.Errorf("checkTimestamp(%v): %v %v", t, ageOk, age)
 	}
 
 	if timeStamp == "" || slackSignature == "" {
 		return false, fmt.Errorf("either timeStamp or signature headers were blank")
 	}
 
-	body, err := ioutil.ReadAll(r.Body)
+	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		return false, fmt.Errorf("ioutil.ReadAll(%v): %v", r.Body, err)
+		return false, fmt.Errorf("io.ReadAll(%v): %w", r.Body, err)
 	}
 
 	// Reset the body so other calls won't fail.
-	r.Body = ioutil.NopCloser(bytes.NewBuffer(body))
+	r.Body = io.NopCloser(bytes.NewBuffer(body))
 
 	baseString := fmt.Sprintf("%s:%s:%s", version, timeStamp, body)
 
@@ -156,7 +168,7 @@ func verifyWebHook(r *http.Request, slackSigningSecret string) (bool, error) {
 	signatureInHeader, err := hex.DecodeString(trimmed)
 
 	if err != nil {
-		return false, fmt.Errorf("hex.DecodeString(%v): %v", trimmed, err)
+		return false, fmt.Errorf("hex.DecodeString(%v): %w", trimmed, err)
 	}
 
 	return hmac.Equal(signature, signatureInHeader), nil

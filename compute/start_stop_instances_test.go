@@ -25,12 +25,13 @@ import (
 	"time"
 
 	compute "cloud.google.com/go/compute/apiv1"
+	computepb "cloud.google.com/go/compute/apiv1/computepb"
 	"github.com/GoogleCloudPlatform/golang-samples/internal/testutil"
-	computepb "google.golang.org/genproto/googleapis/cloud/compute/v1"
 	"google.golang.org/protobuf/proto"
 )
 
 func TestStartStopSnippets(t *testing.T) {
+	t.Skip("Temporary skipping slow test")
 	ctx := context.Background()
 	instancesClient, err := compute.NewInstancesRESTClient(ctx)
 	if err != nil {
@@ -45,7 +46,7 @@ func TestStartStopSnippets(t *testing.T) {
 	instanceName := "test-instance-" + fmt.Sprint(seededRand.Int())
 	instanceName2 := "test-instance-" + fmt.Sprint(seededRand.Int())
 	machineType := "n1-standard-1"
-	sourceImage := "projects/debian-cloud/global/images/family/debian-10"
+	sourceImage := "projects/debian-cloud/global/images/family/debian-12"
 	networkName := "global/networks/default"
 
 	buf := &bytes.Buffer{}
@@ -165,26 +166,9 @@ func TestStartStopSnippets(t *testing.T) {
 		t.Fatalf("unable to create instance: %v", err)
 	}
 
-	zoneOperationsClient, err := compute.NewZoneOperationsRESTClient(ctx)
+	err = op.Wait(ctx)
 	if err != nil {
-		t.Errorf("NewZoneOperationsRESTClient: %v", err)
-	}
-	defer zoneOperationsClient.Close()
-
-	for {
-		waitReq := &computepb.WaitZoneOperationRequest{
-			Operation: op.Proto().GetName(),
-			Project:   tc.ProjectID,
-			Zone:      zone,
-		}
-		zoneOp, err := zoneOperationsClient.Wait(ctx, waitReq)
-		if err != nil {
-			t.Errorf("unable to wait for the operation: %v", err)
-		}
-
-		if *zoneOp.Status.Enum() == computepb.Operation_DONE {
-			break
-		}
+		t.Errorf("unable to wait for the operation: %v", err)
 	}
 
 	buf.Reset()

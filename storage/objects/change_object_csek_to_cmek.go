@@ -39,20 +39,31 @@ func сhangeObjectCSEKToKMS(w io.Writer, bucket, object string, encryptionKey []
 	ctx := context.Background()
 	client, err := storage.NewClient(ctx)
 	if err != nil {
-		return fmt.Errorf("storage.NewClient: %v", err)
+		return fmt.Errorf("storage.NewClient: %w", err)
 	}
 	defer client.Close()
 
 	ctx, cancel := context.WithTimeout(ctx, time.Second*10)
 	defer cancel()
 
-	bkt := client.Bucket(bucket)
-	obj := bkt.Object(object)
-	src := obj.Key(encryptionKey)
-	c := obj.CopierFrom(src)
+	o := client.Bucket(bucket).Object(object)
+
+	// Optional: set a generation-match precondition to avoid potential race
+	// conditions and data corruptions. The request to copy is aborted if the
+	// object's generation number does not match your precondition.
+	attrs, err := o.Attrs(ctx)
+	if err != nil {
+		return fmt.Errorf("object.Attrs: %w", err)
+	}
+	o = o.If(storage.Conditions{GenerationMatch: attrs.Generation})
+
+	// You can't change an object's encryption key directly. Instead, you must
+	// rewrite the object using the new key.
+	src := o.Key(encryptionKey)
+	c := o.CopierFrom(src)
 	c.DestinationKMSKeyName = kmsKeyName
 	if _, err := c.Run(ctx); err != nil {
-		return fmt.Errorf("Copier.Run: %v", err)
+		return fmt.Errorf("Copier.Run: %w", err)
 	}
 	fmt.Fprintf(w, "Object %v in bucket %v is now managed by the KMS key %v instead of a customer-supplied encryption key\n", object, bucket, kmsKeyName)
 	return nil

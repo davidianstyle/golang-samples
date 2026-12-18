@@ -22,7 +22,7 @@ import (
 	"regexp"
 
 	database "cloud.google.com/go/spanner/admin/database/apiv1"
-	adminpb "google.golang.org/genproto/googleapis/spanner/admin/database/v1"
+	adminpb "cloud.google.com/go/spanner/admin/database/apiv1/databasepb"
 )
 
 func createDatabase(ctx context.Context, w io.Writer, db string) error {
@@ -45,7 +45,10 @@ func createDatabase(ctx context.Context, w io.Writer, db string) error {
 				SingerId   INT64 NOT NULL,
 				FirstName  STRING(1024),
 				LastName   STRING(1024),
-				SingerInfo BYTES(MAX)
+				SingerInfo BYTES(MAX),
+				FullName   STRING(2048) AS (
+					ARRAY_TO_STRING([FirstName, LastName], " ")
+				) STORED
 			) PRIMARY KEY (SingerId)`,
 			`CREATE TABLE Albums (
 				SingerId     INT64 NOT NULL,

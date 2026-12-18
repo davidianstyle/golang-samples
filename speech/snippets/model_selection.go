@@ -18,32 +18,29 @@ package snippets
 import (
 	"fmt"
 	"io"
-	"io/ioutil"
+	"os"
 	"strings"
 
-	// [START imports]
 	"context"
 
 	speech "cloud.google.com/go/speech/apiv1"
-	speechpb "google.golang.org/genproto/googleapis/cloud/speech/v1"
-	// [END imports]
+	"cloud.google.com/go/speech/apiv1/speechpb"
 )
 
 // [START speech_transcribe_model_selection]
 
-func modelSelection(w io.Writer, path string) error {
+func modelSelection(w io.Writer) error {
 	ctx := context.Background()
 
 	client, err := speech.NewClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewClient: %v", err)
+		return fmt.Errorf("NewClient: %w", err)
 	}
 	defer client.Close()
 
-	// path = "../testdata/Google_Gnome.wav"
-	data, err := ioutil.ReadFile(path)
+	data, err := os.ReadFile("../testdata/Google_Gnome.wav")
 	if err != nil {
-		return fmt.Errorf("ReadFile: %v", err)
+		return fmt.Errorf("ReadFile: %w", err)
 	}
 
 	req := &speechpb.RecognizeRequest{
@@ -60,7 +57,7 @@ func modelSelection(w io.Writer, path string) error {
 
 	resp, err := client.Recognize(ctx, req)
 	if err != nil {
-		return fmt.Errorf("Recognize: %v", err)
+		return fmt.Errorf("recognize: %w", err)
 	}
 
 	for i, result := range resp.Results {

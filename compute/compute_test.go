@@ -24,19 +24,19 @@ import (
 	"time"
 
 	compute "cloud.google.com/go/compute/apiv1"
+	computepb "cloud.google.com/go/compute/apiv1/computepb"
 	"github.com/GoogleCloudPlatform/golang-samples/internal/testutil"
-	computepb "google.golang.org/genproto/googleapis/cloud/compute/v1"
 )
 
 func TestComputeSnippets(t *testing.T) {
 	var seededRand *rand.Rand = rand.New(
 		rand.NewSource(time.Now().UnixNano()))
 	tc := testutil.SystemTest(t)
-	zone := "europe-central2-b"
+	zone := "us-central1-a"
 	instanceName := "test-" + fmt.Sprint(seededRand.Int())
 	instanceName2 := "test-" + fmt.Sprint(seededRand.Int())
 	machineType := "n1-standard-1"
-	sourceImage := "projects/debian-cloud/global/images/family/debian-10"
+	sourceImage := "projects/debian-cloud/global/images/family/debian-12"
 	networkName := "global/networks/default"
 
 	buf := &bytes.Buffer{}
@@ -48,6 +48,17 @@ func TestComputeSnippets(t *testing.T) {
 	expectedResult := "Instance created"
 	if got := buf.String(); !strings.Contains(got, expectedResult) {
 		t.Errorf("createInstance got %q, want %q", got, expectedResult)
+	}
+
+	buf.Reset()
+
+	if err := getInstance(buf, tc.ProjectID, zone, instanceName); err != nil {
+		t.Errorf("getInstance got err: %v", err)
+	}
+
+	expectedResult = fmt.Sprintf("Instance: %s", instanceName)
+	if got := buf.String(); !strings.Contains(got, expectedResult) {
+		t.Errorf("getInstance got %q, want %q", got, expectedResult)
 	}
 
 	buf.Reset()
@@ -99,6 +110,17 @@ func TestComputeSnippets(t *testing.T) {
 		t.Errorf("createInstance got err: %v", err)
 	}
 
+	buf.Reset()
+
+	if err := changeMachineType(buf, tc.ProjectID, zone, instanceName2, "e2-standard-2"); err != nil {
+		t.Errorf("changeMachineType got err: %v", err)
+	}
+
+	expectedResult = "Instance updated"
+	if got := buf.String(); !strings.Contains(got, expectedResult) {
+		t.Errorf("waitForOperation got %q, want %q", got, expectedResult)
+	}
+
 	ctx := context.Background()
 	instancesClient, err := compute.NewInstancesRESTClient(ctx)
 	if err != nil {
@@ -119,9 +141,7 @@ func TestComputeSnippets(t *testing.T) {
 
 	buf.Reset()
 
-	zoneArr := strings.Split(op.Proto().GetZone(), "/")
-
-	if err := waitForOperation(buf, tc.ProjectID, zoneArr[len(zoneArr)-1], op.Proto().GetName()); err != nil {
+	if err := waitForOperation(buf, tc.ProjectID, op); err != nil {
 		t.Errorf("waitForOperation got err: %v", err)
 	}
 

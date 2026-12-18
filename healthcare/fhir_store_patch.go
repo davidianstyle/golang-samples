@@ -29,19 +29,26 @@ func patchFHIRStore(w io.Writer, projectID, location, datasetID, fhirStoreID, to
 
 	healthcareService, err := healthcare.NewService(ctx)
 	if err != nil {
-		return fmt.Errorf("healthcare.NewService: %v", err)
+		return fmt.Errorf("healthcare.NewService: %w", err)
 	}
 
 	storesService := healthcareService.Projects.Locations.Datasets.FhirStores
 
 	name := fmt.Sprintf("projects/%s/locations/%s/datasets/%s/fhirStores/%s", projectID, location, datasetID, fhirStoreID)
 
-	if _, err := storesService.Patch(name, &healthcare.FhirStore{
-		NotificationConfig: &healthcare.NotificationConfig{
-			PubsubTopic: topicName, // format is "projects/*/locations/*/topics/*"
-		},
-	}).UpdateMask("notificationConfig").Do(); err != nil {
-		return fmt.Errorf("Patch: %v", err)
+	// topicName format is "projects/*/locations/*/topics/*"
+	notificationConfig := &healthcare.FhirNotificationConfig{
+		PubsubTopic: topicName,
+	}
+
+	fhirStore := &healthcare.FhirStore{
+		NotificationConfigs: []*healthcare.FhirNotificationConfig{notificationConfig},
+	}
+
+	patchRequest := storesService.Patch(name, fhirStore).UpdateMask("notificationConfigs")
+
+	if _, err := patchRequest.Do(); err != nil {
+		return fmt.Errorf("Patch: %w", err)
 	}
 
 	fmt.Fprintf(w, "Patched FHIR store %s with Pub/sub topic %s\n", datasetID, topicName)

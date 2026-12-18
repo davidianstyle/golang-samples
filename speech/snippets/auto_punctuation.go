@@ -15,35 +15,32 @@
 // Package snippets contains speech examples.
 package snippets
 
+// [START speech_transcribe_auto_punctuation]
+
 import (
+	"context"
 	"fmt"
 	"io"
-	"io/ioutil"
+	"os"
 	"strings"
 
-	// [START imports]
-	"context"
-
 	speech "cloud.google.com/go/speech/apiv1"
-	speechpb "google.golang.org/genproto/googleapis/cloud/speech/v1"
-	// [END imports]
+	"cloud.google.com/go/speech/apiv1/speechpb"
 )
-
-// [START speech_transcribe_auto_punctuation]
 
 func autoPunctuation(w io.Writer, path string) error {
 	ctx := context.Background()
 
 	client, err := speech.NewClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewClient: %v", err)
+		return fmt.Errorf("NewClient: %w", err)
 	}
 	defer client.Close()
 
 	// path = "../testdata/commercial_mono.wav"
-	data, err := ioutil.ReadFile(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("ReadFile: %v", err)
+		return fmt.Errorf("ReadFile: %w", err)
 	}
 
 	resp, err := client.Recognize(ctx, &speechpb.RecognizeRequest{
@@ -59,7 +56,7 @@ func autoPunctuation(w io.Writer, path string) error {
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("Recognize: %v", err)
+		return fmt.Errorf("Recognize: %w", err)
 	}
 
 	for i, result := range resp.Results {

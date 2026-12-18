@@ -20,7 +20,8 @@ import (
 	"fmt"
 	"io"
 
-	"cloud.google.com/go/pubsub"
+	"cloud.google.com/go/pubsub/v2"
+	"cloud.google.com/go/pubsub/v2/apiv1/pubsubpb"
 )
 
 func create(w io.Writer, projectID, topicID string) error {
@@ -29,13 +30,16 @@ func create(w io.Writer, projectID, topicID string) error {
 	ctx := context.Background()
 	client, err := pubsub.NewClient(ctx, projectID)
 	if err != nil {
-		return fmt.Errorf("pubsub.NewClient: %v", err)
+		return fmt.Errorf("pubsub.NewClient: %w", err)
 	}
 	defer client.Close()
 
-	t, err := client.CreateTopic(ctx, topicID)
+	topic := &pubsubpb.Topic{
+		Name: fmt.Sprintf("projects/%s/topics/%s", projectID, topicID),
+	}
+	t, err := client.TopicAdminClient.CreateTopic(ctx, topic)
 	if err != nil {
-		return fmt.Errorf("CreateTopic: %v", err)
+		return fmt.Errorf("CreateTopic: %w", err)
 	}
 	fmt.Fprintf(w, "Topic created: %v\n", t)
 	return nil

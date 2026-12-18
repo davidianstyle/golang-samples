@@ -21,7 +21,7 @@ import (
 	"io"
 
 	compute "cloud.google.com/go/compute/apiv1"
-	computepb "google.golang.org/genproto/googleapis/cloud/compute/v1"
+	computepb "cloud.google.com/go/compute/apiv1/computepb"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -34,7 +34,7 @@ func createFirewallRule(w io.Writer, projectID, firewallRuleName, networkName st
 	ctx := context.Background()
 	firewallsClient, err := compute.NewFirewallsRESTClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewInstancesRESTClient: %v", err)
+		return fmt.Errorf("NewInstancesRESTClient: %w", err)
 	}
 	defer firewallsClient.Close()
 
@@ -69,30 +69,14 @@ func createFirewallRule(w io.Writer, projectID, firewallRuleName, networkName st
 
 	op, err := firewallsClient.Insert(ctx, req)
 	if err != nil {
-		return fmt.Errorf("unable to create firewall rule: %v", err)
+		return fmt.Errorf("unable to create firewall rule: %w", err)
 	}
 
-	globalOperationsClient, err := compute.NewGlobalOperationsRESTClient(ctx)
-	if err != nil {
-		return fmt.Errorf("NewGlobalOperationsRESTClient: %v", err)
+	if err = op.Wait(ctx); err != nil {
+		return fmt.Errorf("unable to wait for the operation: %w", err)
 	}
-	defer globalOperationsClient.Close()
 
-	for {
-		waitReq := &computepb.WaitGlobalOperationRequest{
-			Operation: op.Proto().GetName(),
-			Project:   projectID,
-		}
-		globalOp, err := globalOperationsClient.Wait(ctx, waitReq)
-		if err != nil {
-			return fmt.Errorf("unable to wait for the operation: %v", err)
-		}
-
-		if *globalOp.Status.Enum() == computepb.Operation_DONE {
-			fmt.Fprintf(w, "Firewall rule created\n")
-			break
-		}
-	}
+	fmt.Fprintf(w, "Firewall rule created\n")
 
 	return nil
 }

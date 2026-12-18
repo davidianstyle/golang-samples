@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Copyright 2021 Google Inc. All rights reserved.
+# Copyright 2021 Google Inc.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -31,7 +31,7 @@ fi
 # Use SECRET_MANAGER_PROJECT if set, fallback to "golang-samples-tests".
 PROJECT_ID="${SECRET_MANAGER_PROJECT:-golang-samples-tests}"
 
-gcloud secrets versions access 3 \
+gcloud secrets versions access latest \
     --secret="golang-samples-test-env" \
     --project="${PROJECT_ID}" \
     > kokoro/test-env.sh

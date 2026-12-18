@@ -24,18 +24,21 @@ import (
 	"google.golang.org/api/iterator"
 )
 
-func listSubscriptionsInProject(w io.Writer, projectID, region, zone string) error {
+func listSubscriptionsInProject(w io.Writer, projectID, region, location string) error {
 	// projectID := "my-project-id"
 	// region := "us-central1"
-	// zone := "us-central1-a"
+	// NOTE: location can be either a region ("us-central1") or a zone ("us-central1-a")
+	// For a list of valid locations, see https://cloud.google.com/pubsub/lite/docs/locations.
+	// location := "us-central1"
 	ctx := context.Background()
 	client, err := pubsublite.NewAdminClient(ctx, region)
 	if err != nil {
-		return fmt.Errorf("pubsublite.NewAdminClient: %v", err)
+		return fmt.Errorf("pubsublite.NewAdminClient: %w", err)
 	}
 	defer client.Close()
 
-	parent := fmt.Sprintf("projects/%s/locations/%s", projectID, zone)
+	// To list topics in a region, set location to a cloud region instead.
+	parent := fmt.Sprintf("projects/%s/locations/%s", projectID, location)
 	subIter := client.Subscriptions(ctx, parent)
 	for {
 		sub, err := subIter.Next()
@@ -43,7 +46,7 @@ func listSubscriptionsInProject(w io.Writer, projectID, region, zone string) err
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("subIter.Next() got err: %v", err)
+			return fmt.Errorf("subIter.Next() got err: %w", err)
 		}
 		fmt.Fprintf(w, "Got subscription config: %v", sub)
 	}

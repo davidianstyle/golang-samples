@@ -16,19 +16,17 @@ package firestore
 
 import (
 	"context"
-	"os"
 	"testing"
+	"time"
 
 	"cloud.google.com/go/firestore"
+	"github.com/GoogleCloudPlatform/golang-samples/internal/testutil"
 )
 
 func TestRetrieve(t *testing.T) {
 	// TODO(#559): revert this to testutil.SystemTest(t).ProjectID
 	// when datastore and firestore can co-exist in a project.
-	projectID := os.Getenv("GOLANG_SAMPLES_FIRESTORE_PROJECT")
-	if projectID == "" {
-		t.Skip("Skipping firestore test. Set GOLANG_SAMPLES_FIRESTORE_PROJECT.")
-	}
+	projectID := getProjectID(t)
 
 	ctx := context.Background()
 
@@ -42,10 +40,12 @@ func TestRetrieve(t *testing.T) {
 		t.Fatalf("prepareRetrieve: %v", err)
 	}
 
-	_, err = docAsMap(ctx, client)
-	if err != nil {
-		t.Fatalf("Cannot get doc as map: %v", err)
-	}
+	testutil.Retry(t, 3, 5*time.Second, func(r *testutil.R) {
+		_, err = docAsMap(ctx, client)
+		if err != nil {
+			r.Errorf("Cannot get doc as map: %v", err)
+		}
+	})
 
 	_, err = docAsEntity(ctx, client)
 	if err != nil {

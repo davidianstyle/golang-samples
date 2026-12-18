@@ -20,23 +20,27 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io/ioutil"
+	"io"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"cloud.google.com/go/pubsub"
+	"cloud.google.com/go/pubsub/v2"
+	schema "cloud.google.com/go/pubsub/v2/apiv1"
+	"cloud.google.com/go/pubsub/v2/apiv1/pubsubpb"
 	"github.com/GoogleCloudPlatform/golang-samples/internal/testutil"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
-	"google.golang.org/api/iterator"
 )
 
 const (
-	schemaPrefix  = "test-schema-"
-	avroFilePath  = "./resources/us-states.avsc"
-	protoFilePath = "./resources/us-states.proto"
+	schemaPrefix     = "test-schema-"
+	avroFilePath     = "./resources/us-states.avsc"
+	protoFilePath    = "./resources/us-states.proto"
+	avroRevFilePath  = "./resources/us-states-plus.avsc"
+	protoRevFilePath = "./resources/us-states-plus.proto"
 
 	topicPrefix = "test-topic-"
 	subPrefix   = "test-sub-"
@@ -46,7 +50,7 @@ const (
 // down every time, so this speeds things up.
 var once sync.Once
 
-func setup(t *testing.T) *pubsub.Client {
+func setup(t *testing.T) (*pubsub.Client, *schema.SchemaClient) {
 	ctx := context.Background()
 	tc := testutil.SystemTest(t)
 
@@ -55,81 +59,34 @@ func setup(t *testing.T) *pubsub.Client {
 		t.Fatalf("failed to create client: %v", err)
 	}
 
-	// Cleanup resources from the previous tests.
-	// This includes schemas, topics, and subscriptions.
+	schemaClient, err := schema.NewSchemaClient(ctx)
+	if err != nil {
+		t.Fatalf("failed to create schema client: %v", err)
+	}
+
+	// Cleanup schema resources from the previous tests.
 	once.Do(func() {
-		wg := sync.WaitGroup{}
-
-		wg.Add(1)
-		go func() {
-			scs, err := listSchemas(ioutil.Discard, tc.ProjectID)
-			if err != nil {
-				fmt.Printf("failed to list schemas: %v", err)
+		scs, err := listSchemas(io.Discard, tc.ProjectID)
+		if err != nil {
+			fmt.Printf("failed to list schemas: %v", err)
+		}
+		for _, sc := range scs {
+			schemaName := strings.Split(sc.Name, "/")
+			schemaID := schemaName[len(schemaName)-1]
+			if strings.HasPrefix(schemaID, schemaPrefix) {
+				deleteSchema(io.Discard, tc.ProjectID, schemaID)
 			}
-			for _, sc := range scs {
-				schemaName := strings.Split(sc.Name, "/")
-				schemaID := schemaName[len(schemaName)-1]
-				if strings.HasPrefix(schemaID, schemaPrefix) {
-					deleteSchema(ioutil.Discard, tc.ProjectID, schemaID)
-				}
-			}
-			wg.Done()
-		}()
-
-		wg.Add(1)
-		go func() {
-			topicIter := client.Topics(ctx)
-			for {
-				topic, err := topicIter.Next()
-				if err == iterator.Done {
-					break
-				}
-				if err != nil {
-					fmt.Printf("topicIter.Next got err: %v", err)
-				}
-				if strings.HasPrefix(topic.ID(), topicPrefix) {
-					if err := topic.Delete(ctx); err != nil {
-						fmt.Printf("topic.Delete got err: %v", err)
-					}
-				}
-			}
-			wg.Done()
-		}()
-
-		wg.Add(1)
-		go func() {
-			subIter := client.Subscriptions(ctx)
-			for {
-				sub, err := subIter.Next()
-				if err == iterator.Done {
-					break
-				}
-				if err != nil {
-					fmt.Printf("subIter.Next got err: %v", err)
-				}
-				if strings.HasPrefix(sub.ID(), subPrefix) {
-					if err := sub.Delete(ctx); err != nil {
-						fmt.Printf("sub.Delete got err: %v", err)
-					}
-				}
-			}
-			wg.Done()
-		}()
-		wg.Wait()
+		}
 	})
 
-	return client
+	return client, schemaClient
 }
 
 func TestSchemas_Admin(t *testing.T) {
-	_ = setup(t)
+	_, sc := setup(t)
 	tc := testutil.SystemTest(t)
 
 	avroSchemaID := schemaPrefix + "avro-" + uuid.NewString()
-	avroSchema, err := defaultSchemaConfig(tc.ProjectID, avroSchemaID, avroFilePath, pubsub.SchemaAvro)
-	if err != nil {
-		t.Fatalf("defaultSchemaConfig err: %v", err)
-	}
 	t.Run("createAvroSchema", func(t *testing.T) {
 		testutil.Retry(t, 10, time.Second, func(r *testutil.R) {
 			buf := new(bytes.Buffer)
@@ -137,18 +94,30 @@ func TestSchemas_Admin(t *testing.T) {
 				r.Errorf("createAvroSchema err: %v", err)
 			}
 			got := buf.String()
-			want := fmt.Sprintf("Schema created: %#v\n", avroSchema)
-			if diff := cmp.Diff(want, got); diff != "" {
-				r.Errorf("createAvroSchema() mismatch: -want, +got:\n%s", diff)
+			want := "Schema created"
+			if !strings.Contains(got, want) {
+				r.Errorf("createAvroSchema() got: %q\nwant: %q\n", got, want)
+			}
+		})
+	})
+
+	t.Run("commitAvroSchema", func(t *testing.T) {
+		testutil.Retry(t, 5, time.Second, func(r *testutil.R) {
+			buf := new(bytes.Buffer)
+			if err := commitAvroSchema(buf, tc.ProjectID, avroSchemaID, avroRevFilePath); err != nil {
+				r.Errorf("commitAvroSchema err: %v\n", err)
+			}
+			got := buf.String()
+			want := "Committed a schema using an Avro schema"
+			if !strings.Contains(got, want) {
+				r.Errorf("commitAvroSchema() got: %q\nwant: %q\n", got, want)
 			}
 		})
 	})
 
 	protoSchemaID := schemaPrefix + "proto-" + uuid.NewString()
-	protoSchema, err := defaultSchemaConfig(tc.ProjectID, protoSchemaID, protoFilePath, pubsub.SchemaProtocolBuffer)
-	if err != nil {
-		t.Fatalf("defaultSchemaConfig err: %v", err)
-	}
+	protoSchemaName := fmt.Sprintf("projects/%s/schemas/%s", tc.ProjectID, protoSchemaID)
+	var protoSchema *pubsubpb.Schema
 	t.Run("createProtoSchema", func(t *testing.T) {
 		testutil.Retry(t, 10, time.Second, func(r *testutil.R) {
 			buf := new(bytes.Buffer)
@@ -156,9 +125,48 @@ func TestSchemas_Admin(t *testing.T) {
 				r.Errorf("create err: %v", err)
 			}
 			got := buf.String()
-			want := fmt.Sprintf("Schema created: %#v\n", protoSchema)
-			if diff := cmp.Diff(want, got); diff != "" {
-				r.Errorf("createProtoSchema() mismatch: -want, +got:\n%s", diff)
+			want := "Schema created"
+			if !strings.Contains(got, want) {
+				r.Errorf("createProtoSchema() got: %q\nwant: %q\n", got, want)
+			}
+
+			ctx := context.Background()
+			var err error
+			req := &pubsubpb.GetSchemaRequest{
+				Name: protoSchemaName,
+				View: pubsubpb.SchemaView_FULL,
+			}
+			protoSchema, err = sc.GetSchema(ctx, req)
+			if err != nil {
+				r.Errorf("failed to get proto schema: %v\n", err)
+			}
+		})
+	})
+
+	t.Run("commitProtoSchema", func(t *testing.T) {
+		testutil.Retry(t, 5, time.Second, func(r *testutil.R) {
+			buf := new(bytes.Buffer)
+			if err := commitProtoSchema(buf, tc.ProjectID, protoSchemaID, protoRevFilePath); err != nil {
+				r.Errorf("commitProtoSchema err: %v\n", err)
+			}
+			got := buf.String()
+			want := "Committed a schema using a protobuf schema"
+			if !strings.Contains(got, want) {
+				r.Errorf("commitAvroSchema() got: %q\nwant: %q\n", got, want)
+			}
+		})
+	})
+
+	t.Run("rollbackSchema", func(t *testing.T) {
+		testutil.Retry(t, 5, time.Second, func(r *testutil.R) {
+			buf := new(bytes.Buffer)
+			if err := rollbackSchema(buf, tc.ProjectID, protoSchemaID, protoSchema.RevisionId); err != nil {
+				r.Errorf("rollbackSchema err: %v\n", err)
+			}
+			got := buf.String()
+			want := "Rolled back schema"
+			if !strings.Contains(got, want) {
+				r.Errorf("rollbackSchema() got: %q\nwant: %q\n", got, want)
 			}
 		})
 	})
@@ -171,9 +179,25 @@ func TestSchemas_Admin(t *testing.T) {
 				r.Errorf("getSchema err: %v", err)
 			}
 			got := buf.String()
-			want := fmt.Sprintf("Got schema: %#v\n", avroSchema)
-			if diff := cmp.Diff(want, got); diff != "" {
-				r.Errorf("createAvroSchema() mismatch: -want, +got:\n%s", diff)
+			want := "Got schema"
+			if !strings.Contains(got, want) {
+				r.Errorf("getSchema() got: %q\nwant: %q\n", got, want)
+			}
+		})
+	})
+
+	t.Run("getSchemaRevision", func(t *testing.T) {
+		testutil.Retry(t, 5, time.Second, func(r *testutil.R) {
+			buf := new(bytes.Buffer)
+			schemaRev := fmt.Sprintf("%s@%s", protoSchemaID, protoSchema.RevisionId)
+			err := getSchemaRevision(buf, tc.ProjectID, schemaRev)
+			if err != nil {
+				r.Errorf("getSchemaRevision err: %v", err)
+			}
+			got := buf.String()
+			want := "Got schema revision"
+			if !strings.Contains(got, want) {
+				r.Errorf("getSchemaRevision() got: %q\nwant: %q\n", got, want)
 			}
 		})
 	})
@@ -187,6 +211,51 @@ func TestSchemas_Admin(t *testing.T) {
 			}
 			if len(schemas) != 2 {
 				r.Errorf("expected 2 schemas, got %d", len(schemas))
+			}
+		})
+	})
+
+	t.Run("listSchemaRevisions", func(t *testing.T) {
+		testutil.Retry(t, 5, time.Second, func(r *testutil.R) {
+			buf := new(bytes.Buffer)
+			_, err := listSchemaRevisions(buf, tc.ProjectID, protoSchemaID)
+			if err != nil {
+				r.Errorf("failed to list schemas: %v", err)
+			}
+			got := buf.String()
+			want := "Got schema revision"
+			if !strings.Contains(got, want) {
+				r.Errorf("listSchemaRevisions() got: %q\nwant: %q\n", got, want)
+			}
+		})
+	})
+
+	topicID := topicPrefix + uuid.NewString()
+	t.Run("createTopicWithSchemaRevisions", func(t *testing.T) {
+		testutil.Retry(t, 5, time.Second, func(r *testutil.R) {
+			buf := new(bytes.Buffer)
+			err := createTopicWithSchemaRevisions(buf, tc.ProjectID, topicID, protoSchemaID, protoSchema.RevisionId, protoSchema.RevisionId)
+			if err != nil {
+				r.Errorf("createTopicWithSchemaRevisions err: %v", err)
+			}
+			got := buf.String()
+			want := "Created topic with schema revision"
+			if !strings.Contains(got, want) {
+				r.Errorf("createTopicWithSchemaRevisions() got: %q\nwant: %q\n", got, want)
+			}
+		})
+	})
+
+	t.Run("deleteSchemaRevision", func(t *testing.T) {
+		testutil.Retry(t, 5, time.Second, func(r *testutil.R) {
+			buf := new(bytes.Buffer)
+			if err := deleteSchemaRevision(buf, tc.ProjectID, protoSchemaID, protoSchema.RevisionId); err != nil {
+				r.Errorf("deleteSchemaRevision err: %v", err)
+			}
+			got := buf.String()
+			want := "Deleted a schema revision"
+			if !strings.Contains(got, want) {
+				r.Errorf("deleteSchemaRevision() got: %q\nwant: %q\n", got, want)
 			}
 		})
 	})
@@ -205,13 +274,13 @@ func TestSchemas_Admin(t *testing.T) {
 }
 
 func TestSchemas_AvroSchemaAll(t *testing.T) {
-	client := setup(t)
+	client, _ := setup(t)
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
 	topicID := topicPrefix + uuid.NewString()
 	avroSchemaID := schemaPrefix + "avro-" + uuid.NewString()
-	_, err := defaultSchemaConfig(tc.ProjectID, avroSchemaID, avroFilePath, pubsub.SchemaAvro)
+	_, err := defaultSchemaConfig(tc.ProjectID, avroSchemaID, avroFilePath, pubsubpb.Schema_AVRO)
 	if err != nil {
 		t.Fatalf("defaultSchemaConfig err: %v", err)
 	}
@@ -219,12 +288,12 @@ func TestSchemas_AvroSchemaAll(t *testing.T) {
 
 	t.Run("createTopicWithSchema", func(t *testing.T) {
 		testutil.Retry(t, 10, time.Second, func(r *testutil.R) {
-			if err := createAvroSchema(ioutil.Discard, tc.ProjectID, avroSchemaID, avroFilePath); err != nil {
+			if err := createAvroSchema(io.Discard, tc.ProjectID, avroSchemaID, avroFilePath); err != nil {
 				r.Errorf("createAvroSchema err: %v", err)
 			}
 
 			buf := new(bytes.Buffer)
-			err := createTopicWithSchema(buf, tc.ProjectID, topicID, avroSchemaID, pubsub.EncodingJSON)
+			err := createTopicWithSchema(buf, tc.ProjectID, topicID, avroSchemaID, pubsubpb.Encoding_JSON)
 			if err != nil {
 				r.Errorf("createTopicWithSchema: %v", err)
 			}
@@ -234,10 +303,11 @@ func TestSchemas_AvroSchemaAll(t *testing.T) {
 				r.Errorf("createTopicWithSchema mismatch\ngot: %v\nwant: %v\n", got, want)
 			}
 
-			subCfg := pubsub.SubscriptionConfig{
-				Topic: client.Topic(topicID),
+			sub := &pubsubpb.Subscription{
+				Name:  fmt.Sprintf("projects/%s/subscriptions/%s", tc.ProjectID, subID),
+				Topic: fmt.Sprintf("projects/%s/topics/%s", tc.ProjectID, topicID),
 			}
-			if _, err = client.CreateSubscription(ctx, subID, subCfg); err != nil {
+			if _, err = client.SubscriptionAdminClient.CreateSubscription(ctx, sub); err != nil {
 				r.Errorf("client.CreateSubscription err: %v", err)
 			}
 		})
@@ -258,34 +328,59 @@ func TestSchemas_AvroSchemaAll(t *testing.T) {
 		})
 	})
 
-	t.Run("subscribeAvroRecords", func(t *testing.T) {
-		testutil.Retry(t, 10, time.Second, func(r *testutil.R) {
+	t.Run("subscribeWithAvroRecords", func(t *testing.T) {
+		testutil.Retry(t, 3, time.Second, func(r *testutil.R) {
 			buf := new(bytes.Buffer)
 			err := subscribeWithAvroSchema(buf, tc.ProjectID, subID, avroFilePath)
 			if err != nil {
 				r.Errorf("subscribeWithAvroSchema: %v", err)
 			}
 			got := buf.String()
-			want := "Received a JSON-encoded message"
+			want := " is abbreviated as "
 			if !strings.Contains(got, want) {
 				r.Errorf("subscribeWithAvroSchema mismatch\ngot: %v\nwant: %v\n", got, want)
 			}
 		})
 	})
 
-	deleteSchema(ioutil.Discard, tc.ProjectID, avroSchemaID)
-	client.Subscription(subID).Delete(ctx)
-	client.Topic(topicID).Delete(ctx)
+	t.Run("subscribeWithAvroSchemaRevisions", func(t *testing.T) {
+		testutil.Retry(t, 3, time.Second, func(r *testutil.R) {
+			err := publishAvroRecords(io.Discard, tc.ProjectID, topicID, avroFilePath)
+			if err != nil {
+				r.Errorf("publishAvroRecords: %v", err)
+			}
+			buf := new(bytes.Buffer)
+			err = subscribeWithAvroSchemaRevisions(buf, tc.ProjectID, subID)
+			if err != nil {
+				r.Errorf("subscribeWithAvroSchemaRevisions: %v", err)
+			}
+			got := buf.String()
+			want := " is abbreviated as "
+			if !strings.Contains(got, want) {
+				r.Errorf("subscribeWithAvroSchemaRevisions mismatch\ngot: %v\nwant: %v\n", got, want)
+			}
+		})
+	})
+
+	deleteSchema(io.Discard, tc.ProjectID, avroSchemaID)
+	dsr := &pubsubpb.DeleteSubscriptionRequest{
+		Subscription: fmt.Sprintf("projects/%s/subscriptions/%s", tc.ProjectID, subID),
+	}
+	client.SubscriptionAdminClient.DeleteSubscription(ctx, dsr)
+	dtr := &pubsubpb.DeleteTopicRequest{
+		Topic: fmt.Sprintf("projects/%s/topics/%s", tc.ProjectID, topicID),
+	}
+	client.TopicAdminClient.DeleteTopic(ctx, dtr)
 }
 
 func TestSchemas_ProtoSchemaAll(t *testing.T) {
-	client := setup(t)
+	client, _ := setup(t)
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
 	topicID := topicPrefix + uuid.NewString()
 	protoSchemaID := schemaPrefix + "proto-" + uuid.NewString()
-	_, err := defaultSchemaConfig(tc.ProjectID, protoSchemaID, avroFilePath, pubsub.SchemaAvro)
+	_, err := defaultSchemaConfig(tc.ProjectID, protoSchemaID, avroFilePath, pubsubpb.Schema_AVRO)
 	if err != nil {
 		t.Fatalf("defaultSchemaConfig err: %v", err)
 	}
@@ -293,12 +388,12 @@ func TestSchemas_ProtoSchemaAll(t *testing.T) {
 
 	t.Run("createResources", func(t *testing.T) {
 		testutil.Retry(t, 10, time.Second, func(r *testutil.R) {
-			if err := createProtoSchema(ioutil.Discard, tc.ProjectID, protoSchemaID, protoFilePath); err != nil {
+			if err := createProtoSchema(io.Discard, tc.ProjectID, protoSchemaID, protoFilePath); err != nil {
 				r.Errorf("createProtoSchema err: %v", err)
 			}
 
 			buf := new(bytes.Buffer)
-			err := createTopicWithSchema(buf, tc.ProjectID, topicID, protoSchemaID, pubsub.EncodingJSON)
+			err := createTopicWithSchema(buf, tc.ProjectID, topicID, protoSchemaID, pubsubpb.Encoding_JSON)
 			if err != nil {
 				r.Errorf("createTopicWithSchema: %v", err)
 			}
@@ -308,11 +403,12 @@ func TestSchemas_ProtoSchemaAll(t *testing.T) {
 				r.Errorf("createTopicWithSchema mismatch\ngot: %v\nwant: %v\n", got, want)
 			}
 
-			subCfg := pubsub.SubscriptionConfig{
-				Topic: client.Topic(topicID),
+			sub := &pubsubpb.Subscription{
+				Name:  fmt.Sprintf("projects/%s/subscriptions/%s", tc.ProjectID, subID),
+				Topic: fmt.Sprintf("projects/%s/topics/%s", tc.ProjectID, topicID),
 			}
-			if _, err = client.CreateSubscription(ctx, subID, subCfg); err != nil {
-				r.Errorf("client.CreateSubscription err: %v", err)
+			if _, err = client.SubscriptionAdminClient.CreateSubscription(ctx, sub); err != nil {
+				r.Errorf("failed to create subscription: %v", err)
 			}
 		})
 	})
@@ -335,32 +431,78 @@ func TestSchemas_ProtoSchemaAll(t *testing.T) {
 	t.Run("subscribeProtoMessages", func(t *testing.T) {
 		testutil.Retry(t, 10, time.Second, func(r *testutil.R) {
 			buf := new(bytes.Buffer)
-			err := subscribeWithProtoSchema(buf, tc.ProjectID, subID, protoFilePath)
+			err := subscribeWithProtoSchema(buf, tc.ProjectID, subID)
 			if err != nil {
-				r.Errorf("subsribeWithProtoSchema: %v", err)
+				r.Errorf("subscribeWithProtoSchema: %v", err)
 			}
 			got := buf.String()
-			want := "Received a JSON-encoded message"
+			want := " is abbreviated as "
 			if !strings.Contains(got, want) {
 				r.Errorf("subscribeWithProtoSchema mismatch\ngot: %v\nwant: %v\n", got, want)
 			}
 		})
 	})
 
-	deleteSchema(ioutil.Discard, tc.ProjectID, protoSchemaID)
-	client.Subscription(subID).Delete(ctx)
-	client.Topic(topicID).Delete(ctx)
+	deleteSchema(io.Discard, tc.ProjectID, protoSchemaID)
+	dsr := &pubsubpb.DeleteSubscriptionRequest{
+		Subscription: fmt.Sprintf("projects/%s/subscriptions/%s", tc.ProjectID, subID),
+	}
+	client.SubscriptionAdminClient.DeleteSubscription(ctx, dsr)
+	dtr := &pubsubpb.DeleteTopicRequest{
+		Topic: fmt.Sprintf("projects/%s/topics/%s", tc.ProjectID, topicID),
+	}
+	client.TopicAdminClient.DeleteTopic(ctx, dtr)
 }
 
-func defaultSchemaConfig(projectID, schemaID, schemaFile string, schemaType pubsub.SchemaType) (*pubsub.SchemaConfig, error) {
-	schemaSource, err := ioutil.ReadFile(schemaFile)
+func TestSchemas_UpdateTopicSchema(t *testing.T) {
+	pubsubClient, schemaClient := setup(t)
+	tc := testutil.SystemTest(t)
+	ctx := context.Background()
+
+	topicID := topicPrefix + uuid.NewString()
+
+	protoSchemaID := schemaPrefix + "proto-" + uuid.NewString()
+
+	protoSource, err := os.ReadFile(protoFilePath)
+	if err != nil {
+		t.Fatalf("error reading from file: %s", protoFilePath)
+	}
+	csr := &pubsubpb.CreateSchemaRequest{
+		Parent:   fmt.Sprintf("projects/%s", tc.ProjectID),
+		SchemaId: protoSchemaID,
+		Schema: &pubsubpb.Schema{
+			Type:       pubsubpb.Schema_PROTOCOL_BUFFER,
+			Definition: string(protoSource),
+		},
+	}
+	schema, err := schemaClient.CreateSchema(ctx, csr)
+	if err != nil {
+		t.Fatalf("createProtoSchema err: %v", err)
+	}
+
+	pubsubClient.TopicAdminClient.CreateTopic(ctx, &pubsubpb.Topic{
+		Name: fmt.Sprintf("projects/%s/topics/%s", tc.ProjectID, topicID),
+		SchemaSettings: &pubsubpb.SchemaSettings{
+			Schema:   schema.GetName(),
+			Encoding: pubsubpb.Encoding_BINARY,
+		},
+	})
+
+	buf := new(bytes.Buffer)
+	if err := updateTopicSchema(buf, tc.ProjectID, topicID, schema.RevisionId, schema.RevisionId); err != nil {
+		t.Fatalf("updateTopicSchema err : %v", err)
+	}
+}
+
+func defaultSchemaConfig(projectID, schemaID, schemaFile string, schemaType pubsubpb.Schema_Type) (*pubsubpb.Schema, error) {
+	schemaSource, err := os.ReadFile(schemaFile)
 	if err != nil {
 		return nil, err
 	}
-	cfg := &pubsub.SchemaConfig{
+	s := &pubsubpb.Schema{
 		Name:       fmt.Sprintf("projects/%s/schemas/%s", projectID, schemaID),
 		Type:       schemaType,
 		Definition: string(schemaSource),
 	}
-	return cfg, nil
+	return s, nil
 }

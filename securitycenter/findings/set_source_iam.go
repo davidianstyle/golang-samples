@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"io"
 
+	iam "cloud.google.com/go/iam/apiv1/iampb"
 	securitycenter "cloud.google.com/go/securitycenter/apiv1"
-	iam "google.golang.org/genproto/googleapis/iam/v1"
 )
 
 // setSourceIamPolicy grants user roles/securitycenter.findingsEditor permision
@@ -34,7 +34,7 @@ func setSourceIamPolicy(w io.Writer, sourceName string, user string) error {
 	ctx := context.Background()
 	client, err := securitycenter.NewClient(ctx)
 	if err != nil {
-		return fmt.Errorf("securitycenter.NewClient: %v", err)
+		return fmt.Errorf("securitycenter.NewClient: %w", err)
 	}
 	defer client.Close() // Closing the client safely cleans up background resources.
 
@@ -44,7 +44,7 @@ func setSourceIamPolicy(w io.Writer, sourceName string, user string) error {
 		Resource: sourceName,
 	})
 	if err != nil {
-		return fmt.Errorf("GetIamPolicy(%s): %v", sourceName, err)
+		return fmt.Errorf("GetIamPolicy(%s): %w", sourceName, err)
 	}
 
 	req := &iam.SetIamPolicyRequest{
@@ -62,7 +62,7 @@ func setSourceIamPolicy(w io.Writer, sourceName string, user string) error {
 	}
 	policy, err := client.SetIamPolicy(ctx, req)
 	if err != nil {
-		return fmt.Errorf("SetIamPolicy(%s, %v): %v", sourceName, req.Policy, err)
+		return fmt.Errorf("SetIamPolicy(%s, %v): %w", sourceName, req.Policy, err)
 	}
 
 	fmt.Fprint(w, "Bindings:\n")

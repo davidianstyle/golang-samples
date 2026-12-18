@@ -15,17 +15,19 @@
 package cloudruntests
 
 import (
-	"io/ioutil"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/GoogleCloudPlatform/golang-samples/internal/cloudrunci"
 	"github.com/GoogleCloudPlatform/golang-samples/internal/testutil"
 )
 
 func TestRendererService(t *testing.T) {
+	// TODO: remove skip once internal/cloudrunci drops --ingress internal.
+	t.Skip("Temporarily skipped: Cloud Run service E2E tests fail with 404 due to --ingress internal in internal/cloudrunci")
+
 	tc := testutil.EndToEndTest(t)
 	service := cloudrunci.NewService("render", tc.ProjectID)
 	service.Dir = "../markdown-preview/renderer"
@@ -56,10 +58,9 @@ func TestRendererService(t *testing.T) {
 		if err != nil {
 			t.Fatalf("service.NewRequest: %q", err)
 		}
-		req.Body = ioutil.NopCloser(strings.NewReader(test.input))
+		req.Body = io.NopCloser(strings.NewReader(test.input))
 
-		client := http.Client{Timeout: 10 * time.Second}
-		resp, err := client.Do(req)
+		resp, err := service.Do(req)
 		if err != nil {
 			t.Fatalf("client.Do: %v", err)
 		}
@@ -70,9 +71,10 @@ func TestRendererService(t *testing.T) {
 			t.Errorf("response status: got %d, want %d", got, http.StatusOK)
 		}
 
-		out, err := ioutil.ReadAll(resp.Body)
+		out, err := io.ReadAll(resp.Body)
 		if err != nil {
-			t.Fatalf("ioutil.ReadAll: %v", err)
+			t.Errorf("io.ReadAll: %v", err)
+			return
 		}
 
 		if got := string(out); got != test.want {

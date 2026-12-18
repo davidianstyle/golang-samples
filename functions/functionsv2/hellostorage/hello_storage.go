@@ -1,4 +1,4 @@
-// Copyright 2021 Google LLC
+// Copyright 2023 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -21,35 +21,44 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"time"
+	"strings"
 
+	"github.com/GoogleCloudPlatform/functions-framework-go/functions"
 	"github.com/cloudevents/sdk-go/v2/event"
+	"github.com/googleapis/google-cloudevents-go/cloud/storagedata"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
-// StorageObjectData contains metadata of the Cloud Storage object.
-type StorageObjectData struct {
-	Bucket         string    `json:"bucket,omitempty"`
-	Name           string    `json:"name,omitempty"`
-	Metageneration int64     `json:"metageneration,string,omitempty"`
-	TimeCreated    time.Time `json:"timeCreated,omitempty"`
-	Updated        time.Time `json:"updated,omitempty"`
+func init() {
+	functions.CloudEvent("HelloStorage", helloStorage)
 }
 
-// HelloStorage consumes a CloudEvent message and logs details about the changed object.
-func HelloStorage(ctx context.Context, e event.Event) error {
+// helloStorage consumes a CloudEvent message and logs details about the changed object.
+func helloStorage(ctx context.Context, e event.Event) error {
 	log.Printf("Event ID: %s", e.ID())
 	log.Printf("Event Type: %s", e.Type())
 
-	var data StorageObjectData
-	if err := e.DataAs(&data); err != nil {
-		return fmt.Errorf("event.DataAs: %v", err)
+	var data storagedata.StorageObjectData
+	err := protojson.Unmarshal(e.Data(), &data)
+
+	// Unmarshal() returns an unexported error.
+	// Parse the error string to determine whether there is an unknown field.
+	if err != nil && strings.Contains(err.Error(), "unknown field") {
+		log.Println(err.Error())
+		options := protojson.UnmarshalOptions{
+			DiscardUnknown: true,
+		}
+		err = options.Unmarshal(e.Data(), &data)
+	}
+	if err != nil {
+		return fmt.Errorf("protojson.Unmarshal: %w", err)
 	}
 
-	log.Printf("Bucket: %s", data.Bucket)
-	log.Printf("File: %s", data.Name)
-	log.Printf("Metageneration: %d", data.Metageneration)
-	log.Printf("Created: %s", data.TimeCreated)
-	log.Printf("Updated: %s", data.Updated)
+	log.Printf("Bucket: %s", data.GetBucket())
+	log.Printf("File: %s", data.GetName())
+	log.Printf("Metageneration: %d", data.GetMetageneration())
+	log.Printf("Created: %s", data.GetTimeCreated().AsTime())
+	log.Printf("Updated: %s", data.GetUpdated().AsTime())
 	return nil
 }
 

@@ -21,7 +21,7 @@ import (
 	"io"
 
 	compute "cloud.google.com/go/compute/apiv1"
-	computepb "google.golang.org/genproto/googleapis/cloud/compute/v1"
+	computepb "cloud.google.com/go/compute/apiv1/computepb"
 )
 
 // deleteFirewallRule deletes a firewall rule from the project.
@@ -32,7 +32,7 @@ func deleteFirewallRule(w io.Writer, projectID, firewallRuleName string) error {
 	ctx := context.Background()
 	firewallsClient, err := compute.NewFirewallsRESTClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewInstancesRESTClient: %v", err)
+		return fmt.Errorf("NewInstancesRESTClient: %w", err)
 	}
 	defer firewallsClient.Close()
 
@@ -43,30 +43,14 @@ func deleteFirewallRule(w io.Writer, projectID, firewallRuleName string) error {
 
 	op, err := firewallsClient.Delete(ctx, req)
 	if err != nil {
-		return fmt.Errorf("unable to delete firewall rule: %v", err)
+		return fmt.Errorf("unable to delete firewall rule: %w", err)
 	}
 
-	globalOperationsClient, err := compute.NewGlobalOperationsRESTClient(ctx)
-	if err != nil {
-		return fmt.Errorf("NewGlobalOperationsRESTClient: %v", err)
+	if err = op.Wait(ctx); err != nil {
+		return fmt.Errorf("unable to wait for the operation: %w", err)
 	}
-	defer globalOperationsClient.Close()
 
-	for {
-		waitReq := &computepb.WaitGlobalOperationRequest{
-			Operation: op.Proto().GetName(),
-			Project:   projectID,
-		}
-		globalOp, err := globalOperationsClient.Wait(ctx, waitReq)
-		if err != nil {
-			return fmt.Errorf("unable to wait for the operation: %v", err)
-		}
-
-		if *globalOp.Status.Enum() == computepb.Operation_DONE {
-			fmt.Fprintf(w, "Firewall rule deleted\n")
-			break
-		}
-	}
+	fmt.Fprintf(w, "Firewall rule deleted\n")
 
 	return nil
 }

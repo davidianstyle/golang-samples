@@ -31,24 +31,33 @@ func changeObjectStorageClass(w io.Writer, bucket, object string) error {
 	ctx := context.Background()
 	client, err := storage.NewClient(ctx)
 	if err != nil {
-		return fmt.Errorf("storage.NewClient: %v", err)
+		return fmt.Errorf("storage.NewClient: %w", err)
 	}
 	defer client.Close()
 
 	ctx, cancel := context.WithTimeout(ctx, time.Second*10)
 	defer cancel()
 
-	bkt := client.Bucket(bucket)
-	obj := bkt.Object(object)
+	o := client.Bucket(bucket).Object(object)
+
+	// Optional: set a generation-match precondition to avoid potential race
+	// conditions and data corruptions. The request to copy is aborted if the
+	// object's generation number does not match your precondition.
+	attrs, err := o.Attrs(ctx)
+	if err != nil {
+		return fmt.Errorf("object.Attrs: %w", err)
+	}
+	o = o.If(storage.Conditions{GenerationMatch: attrs.Generation})
+
 	// See the StorageClass documentation for other valid storage classes:
 	// https://cloud.google.com/storage/docs/storage-classes
 	newStorageClass := "COLDLINE"
 	// You can't change an object's storage class directly, the only way is
 	// to rewrite the object with the desired storage class.
-	copier := obj.CopierFrom(obj)
+	copier := o.CopierFrom(o)
 	copier.StorageClass = newStorageClass
 	if _, err := copier.Run(ctx); err != nil {
-		return fmt.Errorf("copier.Run: %v", err)
+		return fmt.Errorf("copier.Run: %w", err)
 	}
 	fmt.Fprintf(w, "Object %v in bucket %v had its storage class set to %v\n", object, bucket, newStorageClass)
 	return nil

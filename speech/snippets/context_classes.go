@@ -24,17 +24,17 @@ import (
 	"strings"
 
 	speech "cloud.google.com/go/speech/apiv1"
-	speechpb "google.golang.org/genproto/googleapis/cloud/speech/v1"
+	"cloud.google.com/go/speech/apiv1/speechpb"
 )
 
 // contextClasses provides "hints" to the speech recognizer
 // to favour specific classes of words in the results.
-func contextClasses(w io.Writer, gcsURI string) error {
+func contextClasses(w io.Writer) error {
 	ctx := context.Background()
 
 	client, err := speech.NewClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewClient: %v", err)
+		return fmt.Errorf("NewClient: %w", err)
 	}
 	defer client.Close()
 
@@ -53,11 +53,11 @@ func contextClasses(w io.Writer, gcsURI string) error {
 			SpeechContexts:  []*speechpb.SpeechContext{speechContext},
 		},
 		Audio: &speechpb.RecognitionAudio{
-			AudioSource: &speechpb.RecognitionAudio_Uri{Uri: gcsURI},
+			AudioSource: &speechpb.RecognitionAudio_Uri{Uri: "gs://cloud-samples-data/speech/commercial_mono.wav"},
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("Recognize: %v", err)
+		return fmt.Errorf("Recognize: %w", err)
 	}
 
 	// Print the results.

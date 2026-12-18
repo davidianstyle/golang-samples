@@ -15,8 +15,9 @@
 package firestore
 
 import (
+	"bytes"
 	"context"
-	"os"
+	"strings"
 	"testing"
 
 	"cloud.google.com/go/firestore"
@@ -27,10 +28,7 @@ func TestSave(t *testing.T) {
 	testutil.EndToEndTest(t)
 	// TODO: revert this to testutil.SystemTest(t).ProjectID
 	// when datastore and firestore can co-exist in a project.
-	projectID := os.Getenv("GOLANG_SAMPLES_FIRESTORE_PROJECT")
-	if projectID == "" {
-		t.Skip("Skipping firestore test. Set GOLANG_SAMPLES_FIRESTORE_PROJECT.")
-	}
+	projectID := getProjectID(t)
 
 	ctx := context.Background()
 
@@ -103,14 +101,19 @@ func TestSave(t *testing.T) {
 	if err = runSimpleTransaction(ctx, client); err != nil {
 		t.Fatalf("runSimpleTransaction: %v", err)
 	}
-	if err = infoTransaction(ctx, client); err != nil {
+	if _, err = infoTransaction(ctx, client); err != nil {
 		t.Fatalf("infoTransaction: %v", err)
 	}
 	if err = batchWrite(ctx, client); err != nil {
 		t.Fatalf("batchWrite: %v", err)
 	}
-	if err := deleteCollection(ctx, client, client.Collection("cities"), 2); err != nil {
+	var buf bytes.Buffer
+	if err := deleteCollection(&buf, projectID, "cities", 2); err != nil {
 		t.Fatalf("Cannot delete collection %v", err)
+	}
+	got := buf.String()
+	if !strings.Contains(got, "cities") {
+		t.Errorf("wanted collection name in deleteCollection results")
 	}
 }
 

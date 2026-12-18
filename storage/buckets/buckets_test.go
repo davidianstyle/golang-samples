@@ -27,9 +27,9 @@ import (
 	"time"
 
 	"cloud.google.com/go/iam"
+	"cloud.google.com/go/iam/apiv1/iampb"
 	"cloud.google.com/go/storage"
 	"github.com/GoogleCloudPlatform/golang-samples/internal/testutil"
-	iampb "google.golang.org/genproto/googleapis/iam/v1"
 )
 
 const (
@@ -86,15 +86,40 @@ func TestCreateBucketClassLocation(t *testing.T) {
 	}
 }
 
+func TestCreateBucketDualRegion(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	buf := new(bytes.Buffer)
+	bucketName := testutil.UniqueBucketName(testPrefix)
+	ctx := context.Background()
+
+	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+
+	location := "US"
+	region1 := "US-EAST1"
+	region2 := "US-WEST1"
+	if err := createBucketDualRegion(buf, tc.ProjectID, bucketName); err != nil {
+		t.Fatalf("createBucketDualRegion: %v", err)
+	}
+	got := buf.String()
+	if want := bucketName; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if want := location; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if want := "dual-region"; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if want := fmt.Sprintf("%s %s", region1, region2); !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestStorageClass(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	if err := changeDefaultStorageClass(ioutil.Discard, bucketName); err != nil {
 		t.Errorf("changeDefaultStorageClass: %v", err)
@@ -113,11 +138,7 @@ func TestListBuckets(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	buckets, err := listBuckets(ioutil.Discard, tc.ProjectID)
 	if err != nil {
@@ -138,15 +159,33 @@ func TestListBuckets(t *testing.T) {
 	})
 }
 
+// This test will run the listBucketsPartialSuccess function against the live GCS service.
+// However, it's not expected to encounter unreachable buckets under normal operating conditions,
+// unless there's a rare event of a broader GCS service outage. Therefore, this test mainly
+// verifies that the call doesn't fail, but not the core functionality of reporting unreachable buckets.
+func TestListBucketsPartialSuccess(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	var buf bytes.Buffer
+	if err := listBucketsPartialSuccess(&buf, tc.ProjectID); err != nil {
+		t.Fatalf("listBucketsPartialSuccess failed: %v", err)
+	}
+
+	got := buf.String()
+	if !strings.Contains(got, "Reachable buckets:") {
+		t.Errorf("Output missing 'Reachable buckets:' section, got:\n%s", got)
+	}
+
+	// In a live test, we expect no unreachable buckets.
+	if !strings.Contains(got, "No unreachable buckets.") {
+		t.Errorf("Output missing 'No unreachable buckets.' section when no buckets were unreachable, got:\n%s", got)
+	}
+}
+
 func TestGetBucketMetadata(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	buf := new(bytes.Buffer)
 	if _, err := getBucketMetadata(buf, bucketName); err != nil {
@@ -163,11 +202,7 @@ func TestIAM(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	if _, err := getBucketPolicy(ioutil.Discard, bucketName); err != nil {
 		t.Errorf("getBucketPolicy: %#v", err)
@@ -201,11 +236,7 @@ func TestCORSConfiguration(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	want := []storage.CORS{
 		{
@@ -241,11 +272,7 @@ func TestRequesterPays(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	// Tests which update the bucket metadata must be retried in order to avoid
 	// flakes from rate limits.
@@ -268,11 +295,7 @@ func TestKMS(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	keyRingID := os.Getenv("GOLANG_SAMPLES_KMS_KEYRING")
 	cryptoKeyID := os.Getenv("GOLANG_SAMPLES_KMS_CRYPTOKEY")
@@ -312,11 +335,7 @@ func TestBucketLock(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	retentionPeriod := 5 * time.Second
 	testutil.Retry(t, 10, 10*time.Second, func(r *testutil.R) {
@@ -403,11 +422,7 @@ func TestUniformBucketLevelAccess(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	testutil.Retry(t, 10, 10*time.Second, func(r *testutil.R) {
 		if err := enableUniformBucketLevelAccess(ioutil.Discard, bucketName); err != nil {
@@ -442,11 +457,7 @@ func TestPublicAccessPrevention(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	if err := setPublicAccessPreventionEnforced(ioutil.Discard, bucketName); err != nil {
 		t.Errorf("setPublicAccessPreventionEnforced: %v", err)
@@ -489,11 +500,7 @@ func TestLifecycleManagement(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	if err := enableBucketLifecycleManagement(ioutil.Discard, bucketName); err != nil {
 		t.Fatalf("enableBucketLifecycleManagement: %v", err)
@@ -519,9 +526,11 @@ func TestLifecycleManagement(t *testing.T) {
 		t.Fatalf("Unexpected lifecycle rule: got: %v, want: %v", r, want)
 	}
 
-	if err := disableBucketLifecycleManagement(ioutil.Discard, bucketName); err != nil {
-		t.Fatalf("disableBucketLifecycleManagement: %v", err)
-	}
+	testutil.Retry(t, 10, 10*time.Second, func(r *testutil.R) {
+		if err := disableBucketLifecycleManagement(ioutil.Discard, bucketName); err != nil {
+			r.Errorf("disableBucketLifecycleManagement: %v", err)
+		}
+	})
 
 	attrs, err = client.Bucket(bucketName).Attrs(ctx)
 	if err != nil {
@@ -537,11 +546,7 @@ func TestBucketLabel(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	labelName := "label-name"
 	labelValue := "label-value"
@@ -579,11 +584,7 @@ func TestBucketWebsiteInfo(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	index := "index.html"
 	notFoundPage := "404.html"
@@ -605,14 +606,11 @@ func TestBucketWebsiteInfo(t *testing.T) {
 }
 
 func TestSetBucketPublicIAM(t *testing.T) {
+	t.Skip("Skipping due to project permissions changes, see: b/445769988")
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	if err := setBucketPublicIAM(ioutil.Discard, bucketName); err != nil {
 		t.Fatalf("setBucketPublicIAM: %v", err)
@@ -635,13 +633,305 @@ func TestDelete(t *testing.T) {
 	tc := testutil.SystemTest(t)
 	ctx := context.Background()
 
-	bucketName, err := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
-	if err != nil {
-		t.Fatalf("Bucket creation failed: %v", err)
-	}
-	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
 
 	if err := deleteBucket(ioutil.Discard, bucketName); err != nil {
 		t.Fatalf("deleteBucket: %v", err)
+	}
+}
+
+// TestRPO tests the following samples:
+// createBucketTurboReplication, setRPODefault, setRPOAsyncTurbo, getRPO
+func TestRPO(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	bucketName := testutil.UniqueBucketName(testPrefix)
+	ctx := context.Background()
+
+	client, err := storage.NewClient(ctx)
+	if err != nil {
+		t.Fatalf("storage.NewClient: %v", err)
+	}
+	defer client.Close()
+
+	bucket := client.Bucket(bucketName)
+
+	// Clean up bucket before running the test
+	if err := testutil.DeleteBucketIfExists(ctx, client, bucketName); err != nil {
+		t.Fatalf("Error deleting bucket: %v", err)
+	}
+
+	location := "NAM4" // must be dual-region
+	if err := createBucketTurboReplication(ioutil.Discard, tc.ProjectID, bucketName, location); err != nil {
+		t.Fatalf("createBucketTurboReplication: %v", err)
+	}
+
+	// Verify that RPO was set correctly on creation
+	attrs, err := bucket.Attrs(ctx)
+	if err != nil {
+		t.Fatalf("Bucket(%q).Attrs: %v", bucketName, err)
+	}
+	if attrs.RPO != storage.RPOAsyncTurbo {
+		t.Errorf("createBucketTurboReplication: got %s, want %s", attrs.RPO, storage.RPOAsyncTurbo)
+	}
+
+	// Test disable turbo replication:
+	if err := setRPODefault(ioutil.Discard, bucketName); err != nil {
+		t.Errorf("setRPODefault: %v", err)
+	}
+	// Verify that RPO was set correctly
+	attrs, err = bucket.Attrs(ctx)
+	if err != nil {
+		t.Fatalf("Bucket(%q).Attrs: %v", bucketName, err)
+	}
+	if attrs.RPO != storage.RPODefault {
+		t.Errorf("setRPODefault: got %s, want %s", attrs.RPO, storage.RPODefault)
+	}
+
+	// Test enable turbo replication:
+	if err := setRPOAsyncTurbo(ioutil.Discard, bucketName); err != nil {
+		t.Fatalf("setRPOAsyncTurbo: %v", err)
+	}
+
+	// Verify that RPO was set correctly
+	attrs, err = bucket.Attrs(ctx)
+	if err != nil {
+		t.Fatalf("Bucket(%q).Attrs: %v", bucketName, err)
+	}
+	if attrs.RPO != storage.RPOAsyncTurbo {
+		t.Errorf("setRPOAsyncTurbo: got %s, want %s", attrs.RPO, storage.RPOAsyncTurbo)
+	}
+
+	// Test get turbo replication:
+	buf := new(bytes.Buffer)
+	if err := getRPO(buf, bucketName); err != nil {
+		t.Errorf("getRPO: %v", err)
+	}
+	// Verify that the correct value was printed
+	got := buf.String()
+	want := "RPO is ASYNC_TURBO"
+	if !strings.Contains(got, want) {
+		t.Errorf("getRPO: got %v, want %v", got, want)
+	}
+
+	if err := deleteBucket(ioutil.Discard, bucketName); err != nil {
+		t.Fatalf("deleteBucket: %v", err)
+	}
+}
+
+// TestAutoclass tests the following samples:
+// getAutoclass, setAutoclass
+func TestAutoclass(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	ctx := context.Background()
+
+	bucketName := testutil.UniqueBucketName(testPrefix)
+	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+
+	// Test create new bucket with Autoclass enabled.
+	autoclassConfig := &storage.BucketAttrs{
+		Autoclass: &storage.Autoclass{
+			Enabled: true,
+		},
+	}
+	bucket := client.Bucket(bucketName)
+	if err := bucket.Create(ctx, tc.ProjectID, autoclassConfig); err != nil {
+		t.Fatalf("Bucket creation failed: %v", err)
+	}
+
+	// Test get Autoclass config.
+	buf := new(bytes.Buffer)
+	if err := getAutoclass(buf, bucketName); err != nil {
+		t.Errorf("getAutoclass: %#v", err)
+	}
+	if got, want := buf.String(), "Autoclass enabled was set to true"; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	// Test set Autoclass terminal storage class to "ARCHIVE".
+	if err := setAutoclass(buf, bucketName); err != nil {
+		t.Errorf("setAutoclass: %#v", err)
+	}
+	if got, want := buf.String(), "Autoclass terminal storage class was last updated to ARCHIVE"; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestCreateBucketHierarchicalNamespace(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	ctx := context.Background()
+
+	client, err := storage.NewClient(ctx)
+	if err != nil {
+		t.Fatalf("storage.NewClient: %v", err)
+	}
+	defer client.Close()
+
+	bucketName := testutil.UniqueBucketName(testPrefix)
+	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+
+	// Test creating new bucket with HNS enabled.
+	buf := new(bytes.Buffer)
+	if err := createBucketHierarchicalNamespace(buf, tc.ProjectID, bucketName); err != nil {
+		t.Fatalf("createBucketHierarchicalNamespace: %v", err)
+	}
+
+	if got, want := buf.String(), "Created bucket"; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	// Verify that HNS was set as expected.
+	attrs, err := client.Bucket(bucketName).Attrs(ctx)
+	if err != nil {
+		t.Fatalf("Bucket(%q).Attrs: %v", bucketName, err)
+	}
+	if got, want := (attrs.HierarchicalNamespace), (&storage.HierarchicalNamespace{Enabled: true}); got == nil || !got.Enabled {
+		t.Errorf("Attrs.HierarchicalNamespace: got %v, want %v", got, want)
+	}
+}
+
+func TestCreateBucketObjectRetention(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	bucketName := testutil.UniqueBucketName(testPrefix)
+	ctx := context.Background()
+
+	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+
+	buf := new(bytes.Buffer)
+
+	if err := createBucketObjectRetention(buf, tc.ProjectID, bucketName); err != nil {
+		t.Fatalf("createBucketObjectRetention: %v", err)
+	}
+
+	if got, want := buf.String(), "Enabled"; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestSetSoftDeletePolicy(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	ctx := context.Background()
+
+	client, err := storage.NewClient(ctx)
+	if err != nil {
+		t.Fatalf("storage.NewClient: %v", err)
+	}
+	defer client.Close()
+
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
+	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+
+	var buf = bytes.Buffer{}
+	if err := setSoftDeletePolicy(&buf, bucketName); err != nil {
+		t.Fatalf("setSoftDeletePolicy: %v", err)
+	}
+
+	// Verify the output was printed as expected.
+	gotOutput := buf.String()
+	wantOutput := fmt.Sprintf("Soft delete policy for %s was set to a 10-day retention period\n", bucketName)
+	if gotOutput != wantOutput {
+		t.Errorf("Output mismatch: got %q, want %q", gotOutput, wantOutput)
+	}
+}
+
+func TestGetSoftDeletePolicy(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	ctx := context.Background()
+
+	client, err := storage.NewClient(ctx)
+	if err != nil {
+		t.Fatalf("storage.NewClient: %v", err)
+	}
+	defer client.Close()
+
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
+	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+
+	var buf = bytes.Buffer{}
+	if err := getSoftDeletePolicy(&buf, bucketName); err != nil {
+		t.Fatalf("getSoftDeletePolicy: %v", err)
+	}
+
+	// Verify the output was printed as expected.
+	got := buf.String()
+	want := fmt.Sprintf("Soft delete policy for bucket %s is:\n", bucketName)
+	if !strings.HasPrefix(got, want) {
+		t.Errorf("Output mismatch: got %q, want %q", got, want)
+	}
+}
+
+func TestDisableSoftDeletePolicy(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	ctx := context.Background()
+
+	client, err := storage.NewClient(ctx)
+	if err != nil {
+		t.Fatalf("storage.NewClient: %v", err)
+	}
+	defer client.Close()
+
+	bucketName := testutil.CreateTestBucket(ctx, t, client, tc.ProjectID, testPrefix)
+	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+
+	var buf = bytes.Buffer{}
+	if err := disableSoftDeletePolicy(&buf, bucketName); err != nil {
+		t.Fatalf("disableSoftDeletePolicy: %v", err)
+	}
+
+	// Verify the output was printed as expected.
+	got := buf.String()
+	want := fmt.Sprintf("Soft delete policy for bucket %s was disabled.\n", bucketName)
+	if !strings.HasPrefix(got, want) {
+		t.Errorf("Output mismatch: got %q, want %q", got, want)
+	}
+}
+
+func TestBucketEncryptionEnforcement(t *testing.T) {
+	tc := testutil.SystemTest(t)
+	bucketName := testutil.UniqueBucketName(testPrefix)
+	ctx := context.Background()
+
+	client, err := storage.NewClient(ctx)
+	if err != nil {
+		t.Fatalf("storage.NewClient: %v", err)
+	}
+	defer client.Close()
+
+	defer testutil.DeleteBucketIfExists(ctx, client, bucketName)
+
+	var setBuf bytes.Buffer
+	if err := setBucketEncryptionEnforcementConfig(&setBuf, tc.ProjectID, bucketName); err != nil {
+		t.Fatalf("setBucketEncryptionEnforcementConfig: %v", err)
+	}
+
+	gotSet := setBuf.String()
+	wantSet := fmt.Sprintf("Bucket %v encryption enforcement policies set.", bucketName)
+	if !strings.Contains(gotSet, wantSet) {
+		t.Errorf("setBucketEncryptionEnforcementConfig: got %q, want %q", gotSet, wantSet)
+	}
+
+	var getBuf bytes.Buffer
+	if err := getBucketEncryptionEnforcement(&getBuf, bucketName); err != nil {
+		t.Fatalf("getBucketEncryptionEnforcement: %v", err)
+	}
+	gotGet := getBuf.String()
+	if !strings.Contains(gotGet, "Google Managed Encryption Enforcement Config: FullyRestricted") {
+		t.Errorf("getBucketEncryptionEnforcement: got %q, want to contain %q", gotGet, "Google Managed Encryption Enforcement Config: FullyRestricted")
+	}
+	if !strings.Contains(gotGet, "Customer Supplied Encryption Enforcement Config: FullyRestricted") {
+		t.Errorf("getBucketEncryptionEnforcement: got %q, want to contain %q", gotGet, "Customer Supplied Encryption Enforcement Config: FullyRestricted")
+	}
+	if !strings.Contains(gotGet, "Customer Managed Encryption Enforcement Config: NotRestricted") {
+		t.Errorf("getBucketEncryptionEnforcement: got %q, want to contain %q", gotGet, "Customer Managed Encryption Enforcement Config: NotRestricted")
+	}
+
+	var updateBuf bytes.Buffer
+	if err := updateBucketEncryptionEnforcementConfig(&updateBuf, bucketName); err != nil {
+		t.Fatalf("updateBucketEncryptionEnforcementConfig: %v", err)
+	}
+
+	gotUpdate := updateBuf.String()
+	wantUpdate := fmt.Sprintf("Bucket %v encryption enforcement policies updated.", bucketName)
+	if !strings.Contains(gotUpdate, wantUpdate) {
+		t.Errorf("updateBucketEncryptionEnforcementConfig: got %q, want %q", gotUpdate, wantUpdate)
 	}
 }

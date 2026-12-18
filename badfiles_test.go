@@ -31,6 +31,7 @@ var alwaysBad = []string{
 // allowList contains glob patterns that are acceptable.
 var allowList = []string{
 	// Files that are always good!
+	"go.work",
 	"**/*.go",
 	"**/*.md",
 	"**/*.yaml",
@@ -56,6 +57,9 @@ var allowList = []string{
 	".gitignore",
 	"**/.gitkeep",
 
+	// Jujutsu repo files (for local https://jj-vcs.github.io/ users)
+	".jj/**",
+
 	// Primarily ML APIs.
 	"**/testdata/**/*.jpg",
 	"**/testdata/**/*.wav",
@@ -64,6 +68,7 @@ var allowList = []string{
 	"**/testdata/**/*.txt",
 	"**/testdata/**/*.csv",
 	"**/testdata/**/*.mp4",
+	"**/testdata/*.jsonl",
 
 	// Healthcare data.
 	"healthcare/testdata/dicom_00000001_000.dcm",
@@ -73,6 +78,14 @@ var allowList = []string{
 	"webrisk/non_existing_path.path",
 	"webrisk/internal/webrisk_proto/*.proto",
 	"webrisk/testdata/hashes.gob",
+
+	// DLP data
+	"dlp/snippets/**/testdata/*",
+
+	// genai data
+	"genai/**/*.mp4",
+	"genai/**/*.jpg",
+	"genai/**/*.png",
 
 	// Endpoints samples.
 	"endpoints/**/*.proto",
@@ -84,6 +97,12 @@ var allowList = []string{
 	"functions/ocr/app/config.json",
 	"functions/slack/config.json",
 
+	// Cloud Functions gen2 picture.
+	"functions/functionsv2/imagemagick/zombie.jpg",
+
+	// Cloud Profiler test outputs
+	"profiler/export/**",
+
 	// Samples that aren't really code. Legacy.
 	"**/appengine/**/*.txt",
 
@@ -94,26 +113,41 @@ var allowList = []string{
 
 	// TODO: cruft that should probably be under "testdata".
 	"appengine_flexible/pubsub/sample_message.json",
+	"appengine_flexible/go115_and_earlier/pubsub/sample_message.json",
 	"dialogflow/resources/**/*",
 	"texttospeech/**/*",
 	"storage/objects/notes.txt",
 
 	// GitHub configuration.
-	".github/blunderbuss.yml",
 	".github/renovate.json",
 	".github/CODEOWNERS",
 
 	// Getting Started on GCE systemd service file.
 	"**/gce/**/*.service",
 
-	// sampletests testdata.
-	"testing/sampletests/testdata/raw_log.xml",
-
 	// cloud-run-button configuration
 	"run/**/app.json",
 
 	// pub/sub schemas
 	"pubsub/**/*.avsc",
+
+	// dataflow flex template metadata files
+	"dataflow/flex-templates/**/metadata.json",
+
+	// document ai sample pdfs
+	"documentai/**/*.pdf",
+
+	// Model Armor sample pdfs
+	"modelarmor/test_sample.pdf",
+
+	// Speech-to-Text audio/video files
+	"speech/resources/commercial_mono.wav",
+
+	// deprecated tests (introduced for IoT samples)
+	"**/*_test.go.deprecated",
+
+	// Spanner proto data files.
+	"spanner/spanner_snippets/spanner/testdata/protos/descriptors.pb",
 }
 
 // Check whether accidental binary files have been checked in.

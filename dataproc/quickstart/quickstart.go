@@ -19,23 +19,24 @@
 // and finally delete the cluster.
 //
 // Usage:
-//     go build
-//     ./quickstart --project_id <PROJECT_ID> --region <REGION> \
-//         --cluster_name <CLUSTER_NAME> --job_file_path <GCS_JOB_FILE_PATH>
+//
+//	go build
+//	./quickstart --project_id <PROJECT_ID> --region <REGION> \
+//	    --cluster_name <CLUSTER_NAME> --job_file_path <GCS_JOB_FILE_PATH>
 package main
 
 import (
 	"context"
 	"flag"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"log"
 	"regexp"
 
 	dataproc "cloud.google.com/go/dataproc/apiv1"
+	"cloud.google.com/go/dataproc/apiv1/dataprocpb"
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/option"
-	dataprocpb "google.golang.org/genproto/googleapis/cloud/dataproc/v1"
 )
 
 func main() {
@@ -160,7 +161,7 @@ func main() {
 
 	defer reader.Close()
 
-	body, err := ioutil.ReadAll(reader)
+	body, err := io.ReadAll(reader)
 	if err != nil {
 		fmt.Printf("could not read output from Dataproc Job: %v\n", err)
 		return

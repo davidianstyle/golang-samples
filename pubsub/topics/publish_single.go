@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"io"
 
-	"cloud.google.com/go/pubsub"
+	"cloud.google.com/go/pubsub/v2"
 )
 
 func publishSingleGoroutine(w io.Writer, projectID, topicID, msg string) error {
@@ -30,19 +30,22 @@ func publishSingleGoroutine(w io.Writer, projectID, topicID, msg string) error {
 	ctx := context.Background()
 	client, err := pubsub.NewClient(ctx, projectID)
 	if err != nil {
-		return fmt.Errorf("pubsub.NewClient: %v", err)
+		return fmt.Errorf("pubsub.NewClient: %w", err)
 	}
 	defer client.Close()
 
-	t := client.Topic(topicID)
-	t.PublishSettings.NumGoroutines = 1
+	// client.Publisher can be passed a topic ID (e.g. "my-topic") or
+	// a fully qualified name (e.g. "projects/my-project/topics/my-topic").
+	// If a topic ID is provided, the project ID from the client is used.
+	publisher := client.Publisher(topicID)
+	publisher.PublishSettings.NumGoroutines = 1
 
-	result := t.Publish(ctx, &pubsub.Message{Data: []byte(msg)})
+	result := publisher.Publish(ctx, &pubsub.Message{Data: []byte(msg)})
 	// Block until the result is returned and a server-generated
 	// ID is returned for the published message.
 	id, err := result.Get(ctx)
 	if err != nil {
-		return fmt.Errorf("Get: %v", err)
+		return fmt.Errorf("Get: %w", err)
 	}
 	fmt.Fprintf(w, "Published a message; msg ID: %v\n", id)
 	return nil

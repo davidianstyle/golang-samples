@@ -15,7 +15,6 @@
 package main
 
 // [START cloudrun_grpc_request_auth]
-// [START run_grpc_request_auth]
 
 import (
 	"context"
@@ -41,11 +40,11 @@ func pingRequestWithAuth(conn *grpc.ClientConn, p *pb.Request, audience string) 
 	// A given TokenSource is specific to the audience.
 	tokenSource, err := idtoken.NewTokenSource(ctx, audience)
 	if err != nil {
-		return nil, fmt.Errorf("idtoken.NewTokenSource: %v", err)
+		return nil, fmt.Errorf("idtoken.NewTokenSource: %w", err)
 	}
 	token, err := tokenSource.Token()
 	if err != nil {
-		return nil, fmt.Errorf("TokenSource.Token: %v", err)
+		return nil, fmt.Errorf("TokenSource.Token: %w", err)
 	}
 
 	// Add token to gRPC Request.
@@ -56,5 +55,4 @@ func pingRequestWithAuth(conn *grpc.ClientConn, p *pb.Request, audience string) 
 	return client.Send(ctx, p)
 }
 
-// [END run_grpc_request_auth]
 // [END cloudrun_grpc_request_auth]

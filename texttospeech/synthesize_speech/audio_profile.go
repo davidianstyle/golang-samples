@@ -15,17 +15,17 @@
 // Package snippets contains speech examples.
 package snippets
 
-// [START texttospeech_audio_profile]
+// [START tts_synthesize_text_audio_profile]
 
 import (
 	"fmt"
 	"io"
-	"io/ioutil"
+	"os"
 
 	"context"
 
 	texttospeech "cloud.google.com/go/texttospeech/apiv1"
-	texttospeechpb "google.golang.org/genproto/googleapis/cloud/texttospeech/v1"
+	"cloud.google.com/go/texttospeech/apiv1/texttospeechpb"
 )
 
 // audioProfile generates audio from text using a custom synthesizer like a telephone call.
@@ -37,7 +37,7 @@ func audioProfile(w io.Writer, text string, outputFile string) error {
 
 	client, err := texttospeech.NewClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewClient: %v", err)
+		return fmt.Errorf("NewClient: %w", err)
 	}
 	defer client.Close()
 
@@ -54,10 +54,10 @@ func audioProfile(w io.Writer, text string, outputFile string) error {
 
 	resp, err := client.SynthesizeSpeech(ctx, req)
 	if err != nil {
-		return fmt.Errorf("SynthesizeSpeech: %v", err)
+		return fmt.Errorf("SynthesizeSpeech: %w", err)
 	}
 
-	if err = ioutil.WriteFile(outputFile, resp.AudioContent, 0644); err != nil {
+	if err = os.WriteFile(outputFile, resp.AudioContent, 0644); err != nil {
 		return err
 	}
 
@@ -66,4 +66,4 @@ func audioProfile(w io.Writer, text string, outputFile string) error {
 	return nil
 }
 
-// [END texttospeech_audio_profile]
+// [END tts_synthesize_text_audio_profile]

@@ -1,27 +1,30 @@
 {
   "extends": [
-    "config:base",
-    "schedule:weekly",
-    ":disableDependencyDashboard"
+    "config:recommended",
+    "schedule:weekly"
   ],
-  "semanticCommits": false,
+  "dependencyDashboardLabels": [
+    "type: process"
+  ],
+  "semanticCommits": "disabled",
   "postUpdateOptions": [
     "gomodTidy"
   ],
   "commitMessagePrefix": "chore(all): ",
   "commitMessageAction": "update",
   "ignorePaths": [
-    "testing/docker/Dockerfile*"
+    "**/Dockerfile"
   ],
-  "groupName": "all",
+  "groupName": "everything",
   "packageRules": [
     {
-      "updateTypes": ["major"],
+      "matchUpdateTypes": [
+        "major"
+      ],
       "enabled": false
     },
     {
-      "packageNames": [
-        "golang.org/x/net",
+      "matchPackageNames": [
         "golang.org/x/tools",
         "cloud.google.com/go/pubsublite",
         "contrib.go.opencensus.io/exporter/stackdriver"
@@ -31,7 +34,7 @@
   ],
   "force": {
     "constraints": {
-      "go": "1.17"
+      "go": "1.21"
     }
   }
 }

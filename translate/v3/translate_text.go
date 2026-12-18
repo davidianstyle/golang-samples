@@ -16,33 +16,33 @@
 package v3
 
 // [START translate_v3_translate_text]
-// [START translate_v3_translate_text_0]
+// Imports the Google Cloud Translation library
 import (
 	"context"
 	"fmt"
 	"io"
 
+	// [START translate_v3_import_client_library]
 	translate "cloud.google.com/go/translate/apiv3"
-	translatepb "google.golang.org/genproto/googleapis/cloud/translate/v3"
+	// [END translate_v3_import_client_library]
+	"cloud.google.com/go/translate/apiv3/translatepb"
 )
 
-// [END translate_v3_translate_text_0]
-
-// [START translate_v3_translate_text_1]
-// translateText translates input text and returns translated text.
 func translateText(w io.Writer, projectID string, sourceLang string, targetLang string, text string) error {
-	// projectID := "my-project-id"
+	// projectID := "your-project-id"
 	// sourceLang := "en-US"
 	// targetLang := "fr"
 	// text := "Text you wish to translate"
 
+	// Instantiates a client
 	ctx := context.Background()
 	client, err := translate.NewTranslationClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewTranslationClient: %v", err)
+		return fmt.Errorf("NewTranslationClient: %w", err)
 	}
 	defer client.Close()
 
+	// Construct request
 	req := &translatepb.TranslateTextRequest{
 		Parent:             fmt.Sprintf("projects/%s/locations/global", projectID),
 		SourceLanguageCode: sourceLang,
@@ -53,7 +53,7 @@ func translateText(w io.Writer, projectID string, sourceLang string, targetLang 
 
 	resp, err := client.TranslateText(ctx, req)
 	if err != nil {
-		return fmt.Errorf("TranslateText: %v", err)
+		return fmt.Errorf("TranslateText: %w", err)
 	}
 
 	// Display the translation for each input text provided
@@ -63,7 +63,5 @@ func translateText(w io.Writer, projectID string, sourceLang string, targetLang 
 
 	return nil
 }
-
-// [END translate_v3_translate_text_1]
 
 // [END translate_v3_translate_text]

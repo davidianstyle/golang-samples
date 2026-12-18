@@ -16,6 +16,7 @@ package cloudruntests
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"testing"
 	"time"
@@ -25,6 +26,9 @@ import (
 )
 
 func TestSigtermHandlerService(t *testing.T) {
+	// TODO: remove skip once internal/cloudrunci drops --ingress internal.
+	t.Skip("Temporarily skipped: Cloud Run service E2E tests fail with 404 due to --ingress internal in internal/cloudrunci")
+
 	tc := testutil.EndToEndTest(t)
 
 	service := cloudrunci.NewService("sigterm-handler", tc.ProjectID)
@@ -35,19 +39,21 @@ func TestSigtermHandlerService(t *testing.T) {
 	defer GetLogEntries(service, t)
 	defer service.Clean()
 
-	requestPath := "/"
-	req, err := service.NewRequest("GET", requestPath)
+	// Explicitly send SIGTERM
+	req, err := service.NewRequest("GET", "")
+	q := req.URL.Query()
+	q.Add("terminate", "1")
+	req.URL.RawQuery = q.Encode()
 	if err != nil {
 		t.Fatalf("service.NewRequest: %v", err)
 	}
 
-	client := http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := service.Do(req)
 	if err != nil {
 		t.Fatalf("client.Do: %v", err)
 	}
 	defer resp.Body.Close()
-	fmt.Printf("client.Do: %s %s\n", req.Method, req.URL)
+	log.Printf("client.Do: %s %s\n", req.Method, req.URL)
 
 	if got := resp.StatusCode; got != http.StatusOK {
 		t.Errorf("response status: got %d, want %d", got, http.StatusOK)
@@ -64,7 +70,7 @@ func GetLogEntries(service *cloudrunci.Service, t *testing.T) {
 	attempts := 6
 	found, err := service.LogEntries(filter, find, attempts)
 	if err != nil || !found {
-		t.Errorf("%q log entry not found.", find)
+		t.Errorf("%q log entry not found. (%v)", find, err)
 	}
 	return
 }

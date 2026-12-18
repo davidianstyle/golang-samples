@@ -24,9 +24,9 @@ import (
 	"time"
 
 	compute "cloud.google.com/go/compute/apiv1"
+	computepb "cloud.google.com/go/compute/apiv1/computepb"
 	"cloud.google.com/go/storage"
 	"github.com/GoogleCloudPlatform/golang-samples/internal/testutil"
-	computepb "google.golang.org/genproto/googleapis/cloud/compute/v1"
 )
 
 func createBucket(t *testing.T, projectID, bucketName string) error {
@@ -102,10 +102,10 @@ func TestUsageExportSnippets(t *testing.T) {
 	usageExportLocation := project.GetUsageExportLocation()
 
 	if usageExportLocation.GetBucketName() != bucketName {
-		t.Errorf(fmt.Sprintf("Got: %s; want %s", *usageExportLocation.BucketName, bucketName))
+		t.Errorf("Got: %s; want %s", *usageExportLocation.BucketName, bucketName)
 	}
 	if usageExportLocation.GetReportNamePrefix() != "" {
-		t.Errorf(fmt.Sprintf("Got: %s; want %q", *usageExportLocation.BucketName, ""))
+		t.Errorf("Got: %s; want %q", *usageExportLocation.BucketName, "")
 	}
 
 	buf.Reset()

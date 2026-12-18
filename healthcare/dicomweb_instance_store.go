@@ -20,7 +20,7 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"io/ioutil"
+	"os"
 
 	healthcare "google.golang.org/api/healthcare/v1"
 )
@@ -29,14 +29,14 @@ import (
 func dicomWebStoreInstance(w io.Writer, projectID, location, datasetID, dicomStoreID, dicomWebPath, dicomFile string) error {
 	ctx := context.Background()
 
-	dicomData, err := ioutil.ReadFile(dicomFile)
+	dicomData, err := os.ReadFile(dicomFile)
 	if err != nil {
-		return fmt.Errorf("ReadFile: %v", err)
+		return fmt.Errorf("os.ReadFile: %w", err)
 	}
 
 	healthcareService, err := healthcare.NewService(ctx)
 	if err != nil {
-		return fmt.Errorf("healthcare.NewService: %v", err)
+		return fmt.Errorf("healthcare.NewService: %w", err)
 	}
 
 	storesService := healthcareService.Projects.Locations.Datasets.DicomStores
@@ -47,13 +47,13 @@ func dicomWebStoreInstance(w io.Writer, projectID, location, datasetID, dicomSto
 	call.Header().Set("Content-Type", "application/dicom")
 	resp, err := call.Do()
 	if err != nil {
-		return fmt.Errorf("StoreInstances: %v", err)
+		return fmt.Errorf("StoreInstances: %w", err)
 	}
 	defer resp.Body.Close()
 
-	respBytes, err := ioutil.ReadAll(resp.Body)
+	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return fmt.Errorf("could not read response: %v", err)
+		return fmt.Errorf("could not read response: %w", err)
 	}
 
 	if resp.StatusCode > 299 {

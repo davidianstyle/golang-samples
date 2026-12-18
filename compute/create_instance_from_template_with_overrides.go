@@ -21,7 +21,8 @@ import (
 	"io"
 
 	compute "cloud.google.com/go/compute/apiv1"
-	computepb "google.golang.org/genproto/googleapis/cloud/compute/v1"
+	computepb "cloud.google.com/go/compute/apiv1/computepb"
+
 	"google.golang.org/protobuf/proto"
 )
 
@@ -32,20 +33,20 @@ func createInstanceFromTemplateWithOverrides(w io.Writer, projectID, zone, insta
 	// instanceName := "your_instance_name"
 	// instanceTemplateName := "your_instance_template_name"
 	// machineType := "n1-standard-2"
-	// newDiskSourceImage := "projects/debian-cloud/global/images/family/debian-10"
+	// newDiskSourceImage := "projects/debian-cloud/global/images/family/debian-12"
 
 	ctx := context.Background()
 	instancesClient, err := compute.NewInstancesRESTClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewInstancesRESTClient: %v", err)
+		return fmt.Errorf("NewInstancesRESTClient: %w", err)
 	}
 	defer instancesClient.Close()
 
 	intanceTemplatesClient, err := compute.NewInstanceTemplatesRESTClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewInstanceTemplatesRESTClient: %v", err)
+		return fmt.Errorf("NewInstanceTemplatesRESTClient: %w", err)
 	}
-	defer instancesClient.Close()
+	defer intanceTemplatesClient.Close()
 
 	// Retrieve an instance template by name.
 	reqGetTemplate := &computepb.GetInstanceTemplateRequest{
@@ -55,10 +56,8 @@ func createInstanceFromTemplateWithOverrides(w io.Writer, projectID, zone, insta
 
 	instanceTemplate, err := intanceTemplatesClient.Get(ctx, reqGetTemplate)
 	if err != nil {
-		return fmt.Errorf("unable to get intance template: %v", err)
+		return fmt.Errorf("unable to get intance template: %w", err)
 	}
-
-	fmt.Printf("%s", "asdfadf")
 
 	for _, disk := range instanceTemplate.Properties.Disks {
 		diskType := disk.InitializeParams.GetDiskType()
@@ -96,31 +95,14 @@ func createInstanceFromTemplateWithOverrides(w io.Writer, projectID, zone, insta
 
 	op, err := instancesClient.Insert(ctx, reqInsertInstance)
 	if err != nil {
-		return fmt.Errorf("unable to create instance: %v", err)
+		return fmt.Errorf("unable to create instance: %w", err)
 	}
 
-	zoneOperationsClient, err := compute.NewZoneOperationsRESTClient(ctx)
-	if err != nil {
-		return fmt.Errorf("NewZoneOperationsRESTClient: %v", err)
+	if err = op.Wait(ctx); err != nil {
+		return fmt.Errorf("unable to wait for the operation: %w", err)
 	}
-	defer zoneOperationsClient.Close()
 
-	for {
-		waitReq := &computepb.WaitZoneOperationRequest{
-			Operation: op.Proto().GetName(),
-			Project:   projectID,
-			Zone:      zone,
-		}
-		zoneOp, err := zoneOperationsClient.Wait(ctx, waitReq)
-		if err != nil {
-			return fmt.Errorf("unable to wait for the operation: %v", err)
-		}
-
-		if *zoneOp.Status.Enum() == computepb.Operation_DONE {
-			fmt.Fprintf(w, "Instance created\n")
-			break
-		}
-	}
+	fmt.Fprintf(w, "Instance created\n")
 
 	return nil
 }

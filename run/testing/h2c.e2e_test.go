@@ -15,7 +15,7 @@
 package cloudruntests
 
 import (
-	"io/ioutil"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -29,6 +29,9 @@ import (
 // TestGRPCServerStreamingService is an end-to-end test that confirms the image builds, deploys and runs on
 // Cloud Run and can stream messages from server.
 func TestHTTP2Server(t *testing.T) {
+	// TODO: remove skip once internal/cloudrunci drops --ingress internal.
+	t.Skip("Temporarily skipped: Cloud Run service E2E tests fail with 404 due to --ingress internal in internal/cloudrunci")
+
 	tc := testutil.EndToEndTest(t)
 
 	service := cloudrunci.NewService("h2c", tc.ProjectID)
@@ -61,7 +64,7 @@ func TestHTTP2Server(t *testing.T) {
 			r.Errorf("http2.Get: unexpected response status: %s", resp.Status)
 		}
 		defer resp.Body.Close()
-		b, err := ioutil.ReadAll(resp.Body)
+		b, err := io.ReadAll(resp.Body)
 		if err != nil {
 			r.Errorf("resp.Body.Read failed: %v", err)
 		}

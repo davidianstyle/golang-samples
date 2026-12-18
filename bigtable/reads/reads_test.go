@@ -27,6 +27,8 @@ import (
 	"github.com/google/uuid"
 
 	"cloud.google.com/go/bigtable"
+	admin "cloud.google.com/go/bigtable/admin/apiv2"
+	"cloud.google.com/go/bigtable/admin/apiv2/adminpb"
 )
 
 func TestReads(t *testing.T) {
@@ -36,23 +38,36 @@ func TestReads(t *testing.T) {
 	if project == "" || instance == "" {
 		t.Skip("Skipping bigtable integration test. Set GOLANG_SAMPLES_BIGTABLE_PROJECT and GOLANG_SAMPLES_BIGTABLE_INSTANCE.")
 	}
-	adminClient, err := bigtable.NewAdminClient(ctx, project, instance)
+	adminClient, err := admin.NewBigtableTableAdminClient(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adminClient.Close()
 
 	uuid, err := uuid.NewRandom()
+	if err != nil {
+		t.Fatal(err)
+	}
 	tableName := fmt.Sprintf("mobile-time-series-%s", uuid.String()[:8])
-	adminClient.DeleteTable(ctx, tableName)
+	instancePath := fmt.Sprintf("projects/%s/instances/%s", project, instance)
+	tablePath := fmt.Sprintf("%s/tables/%s", instancePath, tableName)
+	adminClient.DeleteTable(ctx, &adminpb.DeleteTableRequest{Name: tablePath})
 
-	if err := adminClient.CreateTable(ctx, tableName); err != nil {
+	createTableReq := &adminpb.CreateTableRequest{
+		Parent:  instancePath,
+		TableId: tableName,
+		Table: &adminpb.Table{
+			ColumnFamilies: map[string]*adminpb.ColumnFamily{
+				"stats_summary": {},
+			},
+		},
+	}
+	if _, err := adminClient.CreateTable(ctx, createTableReq); err != nil {
 		t.Fatalf("Could not create table %s: %v", tableName, err)
 	}
 
-	if err := adminClient.CreateColumnFamily(ctx, tableName, "stats_summary"); err != nil {
-		adminClient.DeleteTable(ctx, tableName)
-		t.Fatalf("CreateColumnFamily(%s): %v", "stats_summary", err)
-	}
-
 	timestamp := bigtable.Now().TruncateToMilliseconds()
-	writeTestData(err, ctx, project, instance, tableName, timestamp, t)
+	writeTestData(ctx, project, instance, tableName, timestamp, t)
 
 	tests := []struct {
 		name   string
@@ -86,6 +101,20 @@ Column Family stats_summary
 	connected_cell: 1 @%[1]d
 	connected_wifi: 1 @%[1]d
 	os_build: PQ2A.190405.004 @%[1]d`, timestamp),
+		},
+		{
+			name: "readRowsReversed", filter: readRowsReversed, want: fmt.Sprintf(
+				`Reading data for phone#5c10102#20190502:
+Column Family stats_summary
+	connected_cell: 1 @%[1]d
+	connected_wifi: 0 @%[1]d
+	os_build: PQ2A.190406.000 @%[1]d
+
+Reading data for phone#5c10102#20190501:
+Column Family stats_summary
+	connected_cell: 1 @%[1]d
+	connected_wifi: 1 @%[1]d
+	os_build: PQ2A.190401.002 @%[1]d`, timestamp),
 		},
 		{
 			name: "readRowRange", filter: readRowRange, want: fmt.Sprintf(
@@ -210,12 +239,14 @@ Column Family stats_summary
 		})
 	}
 
-	adminClient.DeleteTable(ctx, tableName)
+	adminClient.DeleteTable(ctx, &adminpb.DeleteTableRequest{Name: tablePath})
 }
 
-func writeTestData(err error, ctx context.Context, project string, instance string, tableName string, timestamp bigtable.Timestamp, t *testing.T) {
-
+func writeTestData(ctx context.Context, project string, instance string, tableName string, timestamp bigtable.Timestamp, t *testing.T) {
 	client, err := bigtable.NewClient(ctx, project, instance)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tbl := client.Open(tableName)
 
 	var muts []*bigtable.Mutation

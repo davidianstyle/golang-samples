@@ -23,12 +23,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
 
-	// [START imports]
 	language "cloud.google.com/go/language/apiv1"
-	languagepb "google.golang.org/genproto/googleapis/cloud/language/v1"
-	// [END imports]
+	"cloud.google.com/go/language/apiv1/languagepb"
 )
 
 func main() {
@@ -36,14 +34,12 @@ func main() {
 		usage("Missing command.")
 	}
 
-	// [START init]
 	ctx := context.Background()
 	client, err := language.NewClient(ctx)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer client.Close()
-	// [END init]
 
 	text := strings.Join(os.Args[2:], " ")
 	if text == "" {
@@ -132,6 +128,13 @@ func classifyText(ctx context.Context, client *language.Client, text string) (*l
 			},
 			Type: languagepb.Document_PLAIN_TEXT,
 		},
+		ClassificationModelOptions: &languagepb.ClassificationModelOptions{
+			ModelType: &languagepb.ClassificationModelOptions_V2Model_{
+				V2Model: &languagepb.ClassificationModelOptions_V2Model{
+					ContentCategoriesVersion: languagepb.ClassificationModelOptions_V2Model_V2,
+				},
+			},
+		},
 	})
 }
 
@@ -141,5 +144,11 @@ func printResp(v proto.Message, err error) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	proto.MarshalText(os.Stdout, v)
+
+	out, err := proto.Marshal(v)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Fprint(os.Stdout, out)
 }

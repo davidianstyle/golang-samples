@@ -21,10 +21,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"io/ioutil"
+	"io"
 	"log"
 	"net/http"
+
+	"github.com/GoogleCloudPlatform/functions-framework-go/functions"
 )
+
+func init() {
+	// Register an HTTP function with the Functions Framework
+	functions.HTTP("HelloContentType", HelloContentType)
+}
 
 // HelloContentType is an HTTP Cloud function.
 // It uses the Content-Type header to identify the request payload format.
@@ -43,14 +50,14 @@ func HelloContentType(w http.ResponseWriter, r *http.Request) {
 			name = d.Name
 		}
 	case "application/octet-stream":
-		body, err := ioutil.ReadAll(r.Body)
+		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			log.Printf("error parsing application/octet-stream: %v", err)
 		} else {
 			name = string(body)
 		}
 	case "text/plain":
-		body, err := ioutil.ReadAll(r.Body)
+		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			log.Printf("error parsing text/plain: %v", err)
 		} else {

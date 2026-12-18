@@ -21,7 +21,7 @@ import (
 	"io"
 
 	compute "cloud.google.com/go/compute/apiv1"
-	computepb "google.golang.org/genproto/googleapis/cloud/compute/v1"
+	computepb "cloud.google.com/go/compute/apiv1/computepb"
 )
 
 // disableUsageExport disables Compute Engine usage export bucket for the Cloud Project.
@@ -30,7 +30,7 @@ func disableUsageExport(w io.Writer, projectID string) error {
 	ctx := context.Background()
 	projectsClient, err := compute.NewProjectsRESTClient(ctx)
 	if err != nil {
-		return fmt.Errorf("NewProjectsRESTClient: %v", err)
+		return fmt.Errorf("NewProjectsRESTClient: %w", err)
 	}
 	defer projectsClient.Close()
 
@@ -41,30 +41,14 @@ func disableUsageExport(w io.Writer, projectID string) error {
 
 	op, err := projectsClient.SetUsageExportBucket(ctx, req)
 	if err != nil {
-		return fmt.Errorf("unable to set usage export bucket %v", err)
+		return fmt.Errorf("unable to set usage export bucket %w", err)
 	}
 
-	globalOperationsClient, err := compute.NewGlobalOperationsRESTClient(ctx)
-	if err != nil {
-		return fmt.Errorf("NewZoneOperationsRESTClient: %v", err)
+	if err = op.Wait(ctx); err != nil {
+		return fmt.Errorf("unable to wait for the operation: %w", err)
 	}
-	defer globalOperationsClient.Close()
 
-	for {
-		waitReq := &computepb.WaitGlobalOperationRequest{
-			Operation: op.Proto().GetName(),
-			Project:   projectID,
-		}
-		zoneOp, err := globalOperationsClient.Wait(ctx, waitReq)
-		if err != nil {
-			return fmt.Errorf("unable to wait for the operation: %v", err)
-		}
-
-		if *zoneOp.Status.Enum() == computepb.Operation_DONE {
-			fmt.Fprintf(w, "Usage export bucket has been set\n")
-			break
-		}
-	}
+	fmt.Fprintf(w, "Usage export bucket has been set\n")
 
 	return nil
 }

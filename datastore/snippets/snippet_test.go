@@ -294,8 +294,8 @@ func SnippetQuery_basic() {
 	defer client.Close()
 	// [START datastore_basic_query]
 	query := datastore.NewQuery("Task").
-		Filter("Done =", false).
-		Filter("Priority >=", 4).
+		FilterField("Done", "=", false).
+		FilterField("Priority", ">=", 4).
 		Order("-Priority")
 	// [END datastore_basic_query]
 	// [START datastore_run_query]
@@ -316,14 +316,16 @@ func SnippetQuery_basic() {
 
 func SnippetQuery_propertyFilter() {
 	// [START datastore_property_filter]
-	query := datastore.NewQuery("Task").Filter("Done =", false)
+	query := datastore.NewQuery("Task").FilterField("Done", "=", false)
 	// [END datastore_property_filter]
 	_ = query // Use client.Run or client.GetAll to execute the query.
 }
 
 func SnippetQuery_compositeFilter() {
 	// [START datastore_composite_filter]
-	query := datastore.NewQuery("Task").Filter("Done =", false).Filter("Priority =", 4)
+	query := datastore.NewQuery("Task").
+		FilterField("Done", "=", false).
+		FilterField("Priority", "=", 4)
 	// [END datastore_composite_filter]
 	_ = query // Use client.Run or client.GetAll to execute the query.
 }
@@ -331,7 +333,7 @@ func SnippetQuery_compositeFilter() {
 func SnippetQuery_keyFilter() {
 	// [START datastore_key_filter]
 	key := datastore.NameKey("Task", "someTask", nil)
-	query := datastore.NewQuery("Task").Filter("__key__ >", key)
+	query := datastore.NewQuery("Task").FilterField("__key__", ">", key)
 	// [END datastore_key_filter]
 	_ = query // Use client.Run or client.GetAll to execute the query.
 }
@@ -360,7 +362,7 @@ func SnippetQuery_sortMulti() {
 func SnippetQuery_kindless() {
 	var lastSeenKey *datastore.Key
 	// [START datastore_kindless_query]
-	query := datastore.NewQuery("").Filter("__key__ >", lastSeenKey)
+	query := datastore.NewQuery("").FilterField("__key__", ">", lastSeenKey)
 	// [END datastore_kindless_query]
 	_ = query // Use client.Run or client.GetAll to execute the query.
 }
@@ -423,8 +425,8 @@ func SnippetQuery_DistinctOn() {
 func SnippetQuery_Filter_arrayInequality() {
 	// [START datastore_array_value_inequality_range]
 	query := datastore.NewQuery("Task").
-		Filter("Tag >", "learn").
-		Filter("Tag <", "math")
+		FilterField("Tag", ">", "learn").
+		FilterField("Tag", "<", "math")
 	// [END datastore_array_value_inequality_range]
 	_ = query // Use client.Run or client.GetAll to execute the query.
 }
@@ -432,8 +434,8 @@ func SnippetQuery_Filter_arrayInequality() {
 func SnippetQuery_Filter_arrayEquality() {
 	// [START datastore_array_value_equality]
 	query := datastore.NewQuery("Task").
-		Filter("Tag =", "fun").
-		Filter("Tag =", "programming")
+		FilterField("Tag", "=", "fun").
+		FilterField("Tag", "=", "programming")
 	// [END datastore_array_value_equality]
 	_ = query // Use client.Run or client.GetAll to execute the query.
 }
@@ -441,8 +443,8 @@ func SnippetQuery_Filter_arrayEquality() {
 func SnippetQuery_Filter_inequality() {
 	// [START datastore_inequality_range]
 	query := datastore.NewQuery("Task").
-		Filter("Created >", time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)).
-		Filter("Created <", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))
+		FilterField("Created", ">", time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)).
+		FilterField("Created", "<", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))
 	// [END datastore_inequality_range]
 	_ = query // Use client.Run or client.GetAll to execute the query.
 }
@@ -450,8 +452,8 @@ func SnippetQuery_Filter_inequality() {
 func SnippetQuery_Filter_invalidInequality() {
 	// [START datastore_inequality_invalid]
 	query := datastore.NewQuery("Task").
-		Filter("Created >", time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)).
-		Filter("Priority >", 3)
+		FilterField("Created", ">", time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)).
+		FilterField("Priority", ">", 3)
 	// [END datastore_inequality_invalid]
 	_ = query // The query is invalid.
 }
@@ -459,10 +461,10 @@ func SnippetQuery_Filter_invalidInequality() {
 func SnippetQuery_Filter_mixed() {
 	// [START datastore_equal_and_inequality_range]
 	query := datastore.NewQuery("Task").
-		Filter("Priority =", 4).
-		Filter("Done =", false).
-		Filter("Created >", time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)).
-		Filter("Created <", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))
+		FilterField("Priority", "=", 4).
+		FilterField("Done", "=", false).
+		FilterField("Created", ">", time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)).
+		FilterField("Created", "<", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))
 	// [END datastore_equal_and_inequality_range]
 	_ = query // Use client.Run or client.GetAll to execute the query.
 }
@@ -470,7 +472,7 @@ func SnippetQuery_Filter_mixed() {
 func SnippetQuery_inequalitySort() {
 	// [START datastore_inequality_sort]
 	query := datastore.NewQuery("Task").
-		Filter("Priority >", 3).
+		FilterField("Priority", ">", 3).
 		Order("Priority").
 		Order("Created")
 	// [END datastore_inequality_sort]
@@ -480,7 +482,7 @@ func SnippetQuery_inequalitySort() {
 func SnippetQuery_invalidInequalitySortA() {
 	// [START datastore_inequality_sort_invalid_not_same]
 	query := datastore.NewQuery("Task").
-		Filter("Priority >", 3).
+		FilterField("Priority", ">", 3).
 		Order("Created")
 	// [END datastore_inequality_sort_invalid_not_same]
 	_ = query // The query is invalid.
@@ -489,7 +491,7 @@ func SnippetQuery_invalidInequalitySortA() {
 func SnippetQuery_invalidInequalitySortB() {
 	// [START datastore_inequality_sort_invalid_not_first]
 	query := datastore.NewQuery("Task").
-		Filter("Priority >", 3).
+		FilterField("Priority", ">", 3).
 		Order("Created").
 		Order("Priority")
 	// [END datastore_inequality_sort_invalid_not_first]
@@ -522,16 +524,18 @@ func SnippetIterator_Cursor() {
 	}
 
 	// Read the tasks.
-	var tasks []Task
-	var task Task
 	it := client.Run(ctx, query)
-	_, err := it.Next(&task)
-	for err == nil {
+	var tasks []Task
+	for {
+		var task Task
+		_, err := it.Next(&task)
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			log.Fatalf("Failed fetching results: %v", err)
+		}
 		tasks = append(tasks, task)
-		_, err = it.Next(&task)
-	}
-	if err != iterator.Done {
-		log.Fatalf("Failed fetching results: %v", err)
 	}
 
 	// Get the cursor for the next page of results.
@@ -552,7 +556,8 @@ func SnippetQuery_EventualConsistency() {
 
 func SnippetQuery_unindexed() {
 	// [START datastore_unindexed_property_query]
-	query := datastore.NewQuery("Tasks").Filter("Description =", "A task description")
+	query := datastore.NewQuery("Tasks").
+		FilterField("Description", "=", "A task description")
 	// [END datastore_unindexed_property_query]
 	_ = query // Use client.Run or client.GetAll to execute the query.
 }
@@ -677,19 +682,19 @@ func metadataNamespaces(w io.Writer, projectID string) error {
 	ctx := context.Background()
 	client, err := datastore.NewClient(ctx, projectID)
 	if err != nil {
-		return fmt.Errorf("datastore.NewClient: %v", err)
+		return fmt.Errorf("datastore.NewClient: %w", err)
 	}
 	defer client.Close()
 
 	start := datastore.NameKey("__namespace__", "g", nil)
 	end := datastore.NameKey("__namespace__", "h", nil)
 	query := datastore.NewQuery("__namespace__").
-		Filter("__key__ >=", start).
-		Filter("__key__ <", end).
+		FilterField("__key__", ">=", start).
+		FilterField("__key__", "<", end).
 		KeysOnly()
 	keys, err := client.GetAll(ctx, query, nil)
 	if err != nil {
-		return fmt.Errorf("client.GetAll: %v", err)
+		return fmt.Errorf("client.GetAll: %w", err)
 	}
 
 	fmt.Fprintln(w, "Namespaces:")
@@ -767,4 +772,140 @@ func Snippet_metadataPropertiesForKind() {
 	// [END datastore_property_by_kind_run_query]
 	_ = err  // Check error.
 	_ = keys // Use keys to find property names, and props for their representations.
+}
+
+func SnippetQuery_RunQueryWithExplain(w io.Writer) {
+	ctx := context.Background()
+	client, _ := datastore.NewClient(ctx, "my-proj")
+	defer client.Close()
+
+	// [START datastore_query_explain_entity]
+	// Build the query
+	query := datastore.NewQuery("Task")
+
+	// Set the explain options to get back *only* the plan summary
+	it := client.RunWithOptions(ctx, query, datastore.ExplainOptions{})
+	_, err := it.Next(nil)
+
+	// Get the explain metrics
+	explainMetrics := it.ExplainMetrics
+
+	planSummary := explainMetrics.PlanSummary
+	fmt.Fprintln(w, "----- Indexes Used -----")
+	for k, v := range planSummary.IndexesUsed {
+		fmt.Fprintf(w, "%+v: %+v\n", k, v)
+	}
+	// [END datastore_query_explain_entity]
+	_ = err // Check non-nil errors other than Iterator.Done
+}
+
+func SnippetQuery_RunQueryWithExplainAnalyze(w io.Writer) {
+	ctx := context.Background()
+	client, _ := datastore.NewClient(ctx, "my-proj")
+	defer client.Close()
+
+	// [START datastore_query_explain_analyze_entity]
+	// Build the query
+	query := datastore.NewQuery("Task")
+
+	// Set explain options with analzye = true to get back the query stats, plan info, and query
+	// results
+	it := client.RunWithOptions(ctx, query, datastore.ExplainOptions{Analyze: true})
+
+	// Get the query results
+	fmt.Fprintln(w, "----- Query Results -----")
+	for {
+		var task Task
+		_, err := it.Next(&task)
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			fmt.Fprintf(w, "Error fetching next task: %v", err)
+			return
+		}
+		fmt.Fprintf(w, "Task %q, Priority %d\n", task.Description, task.Priority)
+	}
+
+	// Get plan summary
+	planSummary := it.ExplainMetrics.PlanSummary
+	fmt.Fprintln(w, "----- Indexes Used -----")
+	for k, v := range planSummary.IndexesUsed {
+		fmt.Fprintf(w, "%+v: %+v\n", k, v)
+	}
+
+	// Get the execution stats
+	executionStats := it.ExplainMetrics.ExecutionStats
+	fmt.Fprintln(w, "----- Execution Stats -----")
+	fmt.Fprintf(w, "%+v\n", executionStats)
+	fmt.Fprintln(w, "----- Debug Stats -----")
+	for k, v := range *executionStats.DebugStats {
+		fmt.Fprintf(w, "%+v: %+v\n", k, v)
+	}
+	// [END datastore_query_explain_analyze_entity]
+}
+
+func SnippetQuery_RunAggregationQueryWithExplain(w io.Writer) {
+	ctx := context.Background()
+	client, _ := datastore.NewClient(ctx, "my-proj")
+	defer client.Close()
+
+	// [START datastore_query_explain_aggregation]
+	// Build the query
+	query := datastore.NewQuery("Task")
+
+	// Set the explain options to get back *only* the plan summary
+	ar, err := client.RunAggregationQueryWithOptions(ctx, query.NewAggregationQuery().WithCount("count"), datastore.ExplainOptions{})
+
+	// Get the explain metrics
+	explainMetrics := ar.ExplainMetrics
+
+	planSummary := explainMetrics.PlanSummary
+	fmt.Fprintln(w, "----- Indexes Used -----")
+	for k, v := range planSummary.IndexesUsed {
+		fmt.Fprintf(w, "%+v: %+v\n", k, v)
+	}
+	// [END datastore_query_explain_aggregation]
+
+	_ = err // Check non-nil errors
+}
+
+func SnippetQuery_RunAggregationQueryWithExplainAnalyze(w io.Writer) {
+	ctx := context.Background()
+	client, _ := datastore.NewClient(ctx, "my-proj")
+	defer client.Close()
+
+	// [START datastore_query_explain_analyze_aggregation]
+	// Build the query
+	query := datastore.NewQuery("Task")
+
+	// Set explain options with analzye = true to get back the query stats, plan info, and query
+	// results
+	countAlias := "count"
+	ar, err := client.RunAggregationQueryWithOptions(ctx,
+		query.NewAggregationQuery().WithCount(countAlias), datastore.ExplainOptions{Analyze: true})
+
+	// Get the query results
+	fmt.Fprintln(w, "----- Query Results -----")
+	result := ar.Result[countAlias]
+	fmt.Fprintf(w, "Count %v\n", result)
+
+	// Get plan summary
+	planSummary := ar.ExplainMetrics.PlanSummary
+	fmt.Fprintln(w, "----- Indexes Used -----")
+	for k, v := range planSummary.IndexesUsed {
+		fmt.Fprintf(w, "%+v: %+v\n", k, v)
+	}
+
+	// Get the execution stats
+	executionStats := ar.ExplainMetrics.ExecutionStats
+	fmt.Fprintln(w, "----- Execution Stats -----")
+	fmt.Fprintf(w, "%+v\n", executionStats)
+	fmt.Fprintln(w, "----- Debug Stats -----")
+	for k, v := range *executionStats.DebugStats {
+		fmt.Fprintf(w, "%+v: %+v\n", k, v)
+	}
+	// [END datastore_query_explain_analyze_aggregation]
+
+	_ = err // Check non-nil errors
 }
